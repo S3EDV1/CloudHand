@@ -35,7 +35,6 @@
       <nav class="main-nav" aria-label="Management navigation">
         <button class="nav-item" data-view="activity" type="button">
           <span class="nav-icon icon-activity" aria-hidden="true"></span><span data-i18n="activity">Activity</span>
-          <span class="soon-label" data-i18n="soon">Soon</span>
         </button>
         <button class="nav-item" data-view="settings" type="button">
           <span class="nav-icon icon-settings" aria-hidden="true"></span><span data-i18n="settings">Settings</span>
@@ -79,6 +78,7 @@
       </header>
 
       <div class="page-content">
+        <div id="overview-view">
         <section class="page-heading">
           <div>
             <div class="eyebrow"><span class="eyebrow-dot"></span><span data-i18n="cloudControlCenter">CLOUD CONTROL CENTER</span></div>
@@ -170,6 +170,23 @@
         </section>
 
         <footer class="page-footer"><span>MouseClick <span id="app-version">v0.1.0 preview</span></span><span data-i18n="footerNote">Your AI's cloud computer. You stay in control.</span></footer>
+
+        </div>
+        <section class="panel management-panel hidden" id="activity-view" aria-labelledby="activity-title">
+          <div class="panel-heading">
+            <div><h2 id="activity-title" data-i18n="activityTitle">Recent activity</h2><p data-i18n="activityDescription">Workspace operations and security events for your account.</p></div>
+          </div>
+          <div class="management-list" id="activity-list" aria-live="polite"></div>
+          <p class="management-empty hidden" id="activity-empty" data-i18n="activityEmpty">No activity has been recorded yet.</p>
+        </section>
+        <section class="panel management-panel hidden" id="settings-view" aria-labelledby="settings-title">
+          <div class="panel-heading">
+            <div><h2 id="settings-title" data-i18n="settingsSessionsTitle">Active sessions</h2><p data-i18n="settingsSessionsDescription">Review signed-in sessions and revoke the others.</p></div>
+            <button class="button button-secondary" id="revoke-other-sessions" type="button" data-i18n="revokeOtherSessions">Sign out other sessions</button>
+          </div>
+          <div class="management-list" id="session-list" aria-live="polite"></div>
+          <p class="management-empty hidden" id="sessions-empty" data-i18n="sessionsEmpty">No active sessions found.</p>
+        </section>
       </div>
     </main>
   </div>

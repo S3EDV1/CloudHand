@@ -60,21 +60,46 @@ async function readRequestBody(request) {
 function incomingHeaders(request) {
   const headers = new Headers();
   for (const [name, value] of Object.entries(request.headers)) {
-    if (value === undefined || ["host", "connection", "content-length", "transfer-encoding"].includes(name.toLowerCase())) continue;
+    if (value === undefined || ["host", "connection", "content-length", "transfer-encoding", "cf-connecting-ip"].includes(name.toLowerCase())) continue;
     if (Array.isArray(value)) {
       for (const item of value) headers.append(name, item);
     } else {
       headers.set(name, value);
     }
   }
+  headers.set("CF-Connecting-IP", request.socket.remoteAddress ?? "unknown");
   return headers;
+}
+
+const DASHBOARD_ASSETS = new Map([
+  ["/", { file: "index.html", contentType: "text/html; charset=utf-8" }],
+  ["/index.html", { file: "index.html", contentType: "text/html; charset=utf-8" }],
+  ["/app.js", { file: "app.js", contentType: "text/javascript; charset=utf-8" }],
+  ["/styles.css", { file: "styles.css", contentType: "text/css; charset=utf-8" }],
+]);
+
+async function serveDashboardAsset(pathname, method, response) {
+  const asset = DASHBOARD_ASSETS.get(pathname);
+  if (!asset || (method !== "GET" && method !== "HEAD")) return false;
+  const filePath = resolve(here, "../dashboard", asset.file);
+  const payload = await readFile(filePath);
+  response.statusCode = 200;
+  response.setHeader("Content-Type", asset.contentType);
+  response.setHeader("Content-Length", payload.byteLength);
+  response.setHeader("Cache-Control", "no-cache");
+  response.setHeader("X-Content-Type-Options", "nosniff");
+  response.setHeader("X-Frame-Options", "DENY");
+  response.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  response.end(method === "HEAD" ? undefined : payload);
+  return true;
 }
 
 async function handleRequest(request, response, env) {
   try {
     const method = request.method ?? "GET";
-    const body = method === "GET" || method === "HEAD" ? undefined : await readRequestBody(request);
     const url = new URL(request.url ?? "/", env.APP_BASE_URL);
+    if (await serveDashboardAsset(url.pathname, method, response)) return;
+    const body = method === "GET" || method === "HEAD" ? undefined : await readRequestBody(request);
     const webRequest = new Request(url, {
       method,
       headers: incomingHeaders(request),

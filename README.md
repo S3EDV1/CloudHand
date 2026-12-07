@@ -4,7 +4,7 @@
 
 MouseClick is an experimental, self-hostable computer environment exposed to AI assistants through the Model Context Protocol (MCP). The long-term goal is a separate Linux cloud desktop with a real browser, screen visibility, mouse, keyboard, and persistent workspace. It does **not** control your personal computer.
 
-> **Status: early prototype.** Browser automation, virtual-desktop controls, GitHub App authentication, account-scoped Codespaces APIs, a portable Node.js control plane, token refresh/revocation, account unlinking, persistent rate limits, and audit events are implemented in the open PR stack. The latest CI run passes, but the changes are not merged or deployed. Live GitHub App/OAuth testing, refresh-race testing, public-edge abuse protection, dashboard, authenticated remote MCP, and team workspace authorization remain incomplete.
+> **Status: early prototype.** Browser automation, virtual-desktop controls, GitHub App authentication, account-scoped Codespaces APIs, a portable Node.js control plane, token refresh/revocation, account unlinking, persistent rate limits, and audit events are implemented in the open PR stack. The existing CI run on PR #13 passes, but the changes are not merged. The dashboard UI is implemented in the open PR stack, and PR #14 adds tenant-scoped activity history and session management. The portable Node host serves the dashboard and authenticated APIs from one origin; the separate Vercel preview is static and not connected to a live backend. Live GitHub App/OAuth testing, refresh-race testing, public-edge abuse protection, authenticated remote MCP, and team workspace authorization remain incomplete.
 
 ## Non-negotiable constraints
 

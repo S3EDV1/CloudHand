@@ -115,16 +115,22 @@ async function currentUser(request: Request, env: Env): Promise<string | null> {
   return row?.user_id ?? null;
 }
 async function beginOAuth(request: Request, env: Env): Promise<Response> {
+  const clientIp = request.headers.get("CF-Connecting-IP")?.trim() || "unknown";
+  const rateLimit = await enforceRateLimit(env, "oauth-start:" + await sha256(clientIp), 30);
+  if (rateLimit) return rateLimit;
   const url = new URL(request.url);
   const mode = url.searchParams.get("mode") === "link" ? "link" : "login";
   const userId = mode === "link" ? await currentUser(request, env) : null;
   if (mode === "link" && !userId) return json({ error: "Authentication required to link another GitHub account." }, 401);
 
+  const now = Math.floor(Date.now() / 1000);
+  await env.DB.prepare("DELETE FROM oauth_transactions WHERE expires_at <= ?").bind(now).run();
+  await env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now).run();
+
   const state = randomToken(32);
   const browserBinding = randomToken(32);
   const pkce = await createWorkerPkce();
   const id = randomToken(18);
-  const now = Math.floor(Date.now() / 1000);
   const verifierCiphertext = await encryptSecret(pkce.verifier, env.TOKEN_ENCRYPTION_KEY);
   await env.DB.prepare(
     "INSERT INTO oauth_transactions (id, state_hash, browser_binding_hash, verifier_ciphertext, mode, user_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -165,6 +171,9 @@ async function githubProfile(token: string): Promise<GitHubProfile> {
   return profile as GitHubProfile;
 }
 async function finishOAuth(request: Request, env: Env): Promise<Response> {
+  const clientIp = request.headers.get("CF-Connecting-IP")?.trim() || "unknown";
+  const rateLimit = await enforceRateLimit(env, "oauth-callback:" + await sha256(clientIp), 60);
+  if (rateLimit) return rateLimit;
   const url = new URL(request.url);
   const state = url.searchParams.get("state") ?? "";
   const code = url.searchParams.get("code") ?? "";
@@ -340,6 +349,7 @@ function githubFailure(status: number, payload: unknown): Response {
 async function enforceRateLimit(env: Env, key: string, limit: number): Promise<Response | null> {
   const now = Math.floor(Date.now() / 1000);
   const windowStart = Math.floor(now / 60) * 60;
+  await env.DB.prepare("DELETE FROM rate_limit_buckets WHERE window_start < ?").bind(now - 120).run();
   await env.DB.prepare(
     "INSERT INTO rate_limit_buckets (bucket_key, window_start, request_count) VALUES (?, ?, 1) " +
     "ON CONFLICT(bucket_key, window_start) DO UPDATE SET request_count = request_count + 1",
@@ -515,6 +525,63 @@ async function me(request: Request, env: Env): Promise<Response> {
   ).bind(userId).run<{ id: string; github_user_id: number; login: string; avatar_url: string | null; access_expires_at: number | null; refresh_expires_at: number | null; created_at: string }>();
   return json({ userId, githubAccounts: accounts.results ?? [] });
 }
+async function listSessions(request: Request, env: Env): Promise<Response> {
+  const userId = await currentUser(request, env);
+  if (!userId) return json({ error: "Authentication required." }, 401);
+  const rateLimit = await enforceRateLimit(env, "session-list:" + userId, 60);
+  if (rateLimit) return rateLimit;
+  const rawToken = cookieValue(request, SESSION_COOKIE);
+  if (!rawToken) return json({ error: "Authentication required." }, 401);
+  const currentTokenHash = await sha256(rawToken);
+  const result = await env.DB.prepare(
+    "SELECT token_hash, created_at, expires_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY CASE WHEN token_hash = ? THEN 0 ELSE 1 END, created_at DESC LIMIT 50",
+  ).bind(userId, Math.floor(Date.now() / 1000), currentTokenHash).run<{
+    token_hash: string; created_at: string; expires_at: number;
+  }>();
+  return json({
+    sessions: (result.results ?? []).map((session) => ({
+      createdAt: session.created_at,
+      expiresAt: session.expires_at,
+      isCurrent: session.token_hash === currentTokenHash,
+    })),
+  });
+}
+
+async function revokeOtherSessions(request: Request, env: Env): Promise<Response> {
+  if (!hasSameOrigin(request, env)) return json({ error: "Invalid request origin." }, 403);
+  const userId = await currentUser(request, env);
+  if (!userId) return json({ error: "Authentication required." }, 401);
+  const rawToken = cookieValue(request, SESSION_COOKIE);
+  if (!rawToken) return json({ error: "Authentication required." }, 401);
+  const rateLimit = await enforceRateLimit(env, "session-revoke:" + userId, 5);
+  if (rateLimit) return rateLimit;
+  const currentTokenHash = await sha256(rawToken);
+  const result = await env.DB.prepare(
+    "DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?",
+  ).bind(userId, currentTokenHash).run();
+  return json({ revoked: result.meta?.changes ?? 0 });
+}
+
+async function listActivity(request: Request, env: Env): Promise<Response> {
+  const userId = await currentUser(request, env);
+  if (!userId) return json({ error: "Authentication required." }, 401);
+  const rateLimit = await enforceRateLimit(env, "activity-list:" + userId, 60);
+  if (rateLimit) return rateLimit;
+  const result = await env.DB.prepare(
+    "SELECT action, account_id, resource_id, created_at FROM audit_events WHERE user_id = ? ORDER BY created_at DESC LIMIT 50",
+  ).bind(userId).run<{
+    action: string; account_id: string; resource_id: string | null; created_at: number;
+  }>();
+  return json({
+    events: (result.results ?? []).map((event) => ({
+      action: event.action,
+      accountId: event.account_id,
+      resourceId: event.resource_id,
+      createdAt: event.created_at,
+    })),
+  });
+}
+
 async function unlinkGitHubAccount(request: Request, env: Env, accountId: string): Promise<Response> {
   if (!hasSameOrigin(request, env)) return json({ error: "Invalid request origin." }, 403);
   const userId = await currentUser(request, env);
@@ -558,9 +625,13 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
       const url = new URL(request.url);
+      if (request.method === "GET" && url.pathname === "/healthz") return json({ status: "ok" });
       if (request.method === "GET" && url.pathname === "/auth/github/start") return await beginOAuth(request, env);
       if (request.method === "GET" && url.pathname === "/auth/github/callback") return await finishOAuth(request, env);
       if (request.method === "GET" && url.pathname === "/api/me") return await me(request, env);
+      if (request.method === "GET" && url.pathname === "/api/sessions") return await listSessions(request, env);
+      if (request.method === "POST" && url.pathname === "/api/sessions/revoke-others") return await revokeOtherSessions(request, env);
+      if (request.method === "GET" && url.pathname === "/api/activity") return await listActivity(request, env);
       const unlinkMatch = url.pathname.match(/^\/api\/github\/accounts\/([A-Za-z0-9_-]{12,64})$/);
       if (request.method === "DELETE" && unlinkMatch) return await unlinkGitHubAccount(request, env, unlinkMatch[1]!);
       const reposMatch = url.pathname.match(/^\/api\/github\/accounts\/([A-Za-z0-9_-]{12,64})\/repositories$/);
@@ -575,8 +646,7 @@ export default {
         if (!hasSameOrigin(request, env)) return json({ error: "Invalid request origin." }, 403);
         return await logout(request, env);
       }
-      if (url.pathname.startsWith("/auth/") || url.pathname.startsWith("/api/")) return json({ error: "Not found." }, 404);
-      return new Response("MouseClick control plane", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+      return json({ error: "Not found." }, 404);
     } catch {
       return json({ error: "Internal server error." }, 500);
     }

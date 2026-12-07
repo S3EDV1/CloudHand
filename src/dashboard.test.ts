@@ -48,3 +48,24 @@ test("dashboard adapts navigation and workspace rows for tablet and phone widths
     assert.ok(clientScript.includes('t("' + label + '")'), "missing responsive cell label: " + label);
   }
 });
+
+
+test("dashboard exposes working activity and session management views in every locale", () => {
+  for (const id of ["activity-view", "settings-view", "activity-list", "session-list", "revoke-other-sessions"]) {
+    assert.match(html, new RegExp('id="' + id + '"'));
+  }
+  assert.doesNotMatch(html, /class="soon-label"/);
+  for (const endpoint of ["/api/activity", "/api/sessions", "/api/sessions/revoke-others"]) {
+    assert.ok(clientScript.includes('api("' + endpoint + '"'), "missing dashboard API integration: " + endpoint);
+  }
+  assert.match(clientScript, /window\.confirm\(t\("revokeConfirm"\)\)/);
+  assert.match(clientScript, /managementTranslations\s*=\s*\{/);
+  for (const locale of ["ar", "en", "zh", "nl", "ja"]) {
+    assert.match(clientScript, new RegExp("\\b" + locale + ": \\{"));
+  }
+});
+
+test("dashboard applies management translations when the user changes language", () => {
+  assert.match(clientScript, /managementTranslations\[language\]\?\.\[key\]/);
+  assert.match(clientScript, /if \(key && \(translations\[language\]\?\.\[key\] \|\| managementTranslations\[language\]\?\.\[key\]\)\)/);
+});

@@ -27,9 +27,9 @@ test("portable Node host applies migrations and serves public and protected rout
     assert.ok(address && typeof address === "object");
     const baseUrl = `http://127.0.0.1:${address.port}`;
 
-    const health = await fetch(baseUrl);
+    const health = await fetch(`${baseUrl}/healthz`);
     assert.equal(health.status, 200);
-    assert.match(await health.text(), /MouseClick control plane/);
+    assert.deepEqual(await health.json(), { status: "ok" });
 
     const privateRoute = await fetch(`${baseUrl}/api/me`);
     assert.equal(privateRoute.status, 401);
@@ -74,6 +74,185 @@ test("portable Node host rejects unsafe origins and malformed encryption keys be
       /TOKEN_ENCRYPTION_KEY must be base64url encoding/,
     );
   } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+
+test("portable Node host exposes tenant-scoped session and activity controls", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "mouseclick-session-audit-"));
+  const options = testOptions(directory);
+  const app = await createControlPlaneServer(options);
+  let database;
+  try {
+    await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+    const address = app.server.address();
+    assert.ok(address && typeof address === "object");
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+    const currentToken = "current-session-token-123456789";
+    const otherToken = "other-session-token-1234567890";
+    const tenantBToken = "tenant-b-session-token-123456789";
+    const currentHash = createHash("sha256").update(currentToken).digest("base64url");
+    const otherHash = createHash("sha256").update(otherToken).digest("base64url");
+    const tenantBHash = createHash("sha256").update(tenantBToken).digest("base64url");
+    const now = Math.floor(Date.now() / 1000);
+
+    database = new DatabaseSync(options.dbPath);
+    database.prepare("INSERT INTO users (id, created_at) VALUES (?, ?)").run("tenant-session-a", new Date().toISOString());
+    database.prepare("INSERT INTO users (id, created_at) VALUES (?, ?)").run("tenant-session-b", new Date().toISOString());
+    database.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+      .run(currentHash, "tenant-session-a", now + 3600, new Date().toISOString());
+    database.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+      .run(otherHash, "tenant-session-a", now + 3600, new Date().toISOString());
+    for (let index = 0; index < 51; index += 1) {
+      const token = `newer-session-${index}-123456789`;
+      const tokenHash = createHash("sha256").update(token).digest("base64url");
+      const createdAt = new Date(Date.now() + (index + 1) * 1000).toISOString();
+      database.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+        .run(tokenHash, "tenant-session-a", now + 3600, createdAt);
+    }
+    database.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+      .run(tenantBHash, "tenant-session-b", now + 3600, new Date().toISOString());
+    database.prepare("INSERT INTO audit_events (id, user_id, account_id, action, resource_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run("event-a1", "tenant-session-a", "account-a", "codespace.create", "repo-42", now);
+    database.prepare("INSERT INTO audit_events (id, user_id, account_id, action, resource_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run("event-b1", "tenant-session-b", "account-b", "codespace.stop", "space-b", now);
+    database.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+      .run("expired-session-hash", "tenant-session-a", now - 1, new Date().toISOString());
+    database.prepare("INSERT INTO oauth_transactions (id, state_hash, browser_binding_hash, verifier_ciphertext, mode, user_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run("expired-oauth", "expired-state-hash", "expired-browser-hash", "encrypted-verifier", "login", null, now - 1, now - 100);
+    database.prepare("INSERT INTO rate_limit_buckets (bucket_key, window_start, request_count) VALUES (?, ?, ?)")
+      .run("stale-key", now - 180, 1);
+
+    const headers = { Cookie: `__Host-mouseclick_session=${currentToken}` };
+    const sessionsResponse = await fetch(`${baseUrl}/api/sessions`, { headers });
+    assert.equal(sessionsResponse.status, 200);
+    const sessions = await sessionsResponse.json();
+    assert.equal(sessions.sessions.length, 50);
+    assert.equal(sessions.sessions[0].isCurrent, true);
+    assert.equal(sessions.sessions.filter((session) => session.isCurrent).length, 1);
+    assert.equal(sessions.sessions.some((session) => "token_hash" in session), false);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM rate_limit_buckets WHERE bucket_key = ?").get("stale-key").count, 0);
+
+    const oauthStart = await fetch(`${baseUrl}/auth/github/start`, { redirect: "manual" });
+    assert.equal(oauthStart.status, 302);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM sessions WHERE token_hash = ?").get("expired-session-hash").count, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM oauth_transactions WHERE id = ?").get("expired-oauth").count, 0);
+
+    const activityResponse = await fetch(`${baseUrl}/api/activity`, { headers });
+    assert.equal(activityResponse.status, 200);
+    const activity = await activityResponse.json();
+    assert.equal(activity.events.length, 1);
+    assert.equal(activity.events[0].action, "codespace.create");
+    assert.equal(activity.events[0].resourceId, "repo-42");
+
+    const denied = await fetch(`${baseUrl}/api/sessions/revoke-others`, {
+      method: "POST",
+      headers: { ...headers, Origin: "https://attacker.example" },
+    });
+    assert.equal(denied.status, 403);
+
+    const revoked = await fetch(`${baseUrl}/api/sessions/revoke-others`, {
+      method: "POST",
+      headers: { ...headers, Origin: "http://localhost:8787" },
+    });
+    assert.equal(revoked.status, 200);
+    assert.deepEqual(await revoked.json(), { revoked: 52 });
+
+    const remaining = await fetch(`${baseUrl}/api/sessions`, { headers });
+    assert.equal((await remaining.json()).sessions.length, 1);
+    const otherTenant = await fetch(`${baseUrl}/api/sessions`, {
+      headers: { Cookie: `__Host-mouseclick_session=${tenantBToken}` },
+    });
+    assert.equal(otherTenant.status, 200);
+    assert.equal((await otherTenant.json()).sessions.length, 1);
+    const otherTenantActivity = await fetch(`${baseUrl}/api/activity`, {
+      headers: { Cookie: `__Host-mouseclick_session=${tenantBToken}` },
+    });
+    assert.equal(otherTenantActivity.status, 200);
+    const tenantBEvents = await otherTenantActivity.json();
+    assert.equal(tenantBEvents.events.length, 1);
+    assert.equal(tenantBEvents.events[0].resourceId, "space-b");
+  } finally {
+    database?.close();
+    await app.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+
+test("portable Node host rate-limits unauthenticated OAuth routes by the socket peer, not client-supplied IP headers", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "mouseclick-oauth-rate-limit-"));
+  const app = await createControlPlaneServer(testOptions(directory));
+  try {
+    await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+    const address = app.server.address();
+    assert.ok(address && typeof address === "object");
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    const starts = [];
+    for (let index = 1; index <= 31; index += 1) {
+      const response = await fetch(`${baseUrl}/auth/github/start`, {
+        redirect: "manual",
+        headers: { "CF-Connecting-IP": `198.51.100.${index}` },
+      });
+      starts.push(response.status);
+    }
+    assert.equal(starts.slice(0, 30).every((status) => status === 302), true);
+    assert.equal(starts[30], 429);
+
+    const callbacks = [];
+    for (let index = 1; index <= 61; index += 1) {
+      const response = await fetch(`${baseUrl}/auth/github/callback?code=invalid&state=invalid`, {
+        headers: { "CF-Connecting-IP": `203.0.113.${index}` },
+      });
+      callbacks.push(response.status);
+    }
+    assert.equal(callbacks.slice(0, 60).every((status) => status !== 429), true);
+    assert.equal(callbacks[60], 429);
+  } finally {
+    await app.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+
+test("portable Node host serves the dashboard from the same origin as its authenticated API", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "mouseclick-dashboard-host-"));
+  const app = await createControlPlaneServer(testOptions(directory));
+  try {
+    await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+    const address = app.server.address();
+    assert.ok(address && typeof address === "object");
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    const page = await fetch(`${baseUrl}/`);
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get("content-type") ?? "", /text\/html/);
+    assert.match(await page.text(), /<title>MouseClick \| Dashboard<\/title>/);
+
+    const script = await fetch(`${baseUrl}/app.js`);
+    assert.equal(script.status, 200);
+    assert.match(script.headers.get("content-type") ?? "", /javascript/);
+    assert.match(await script.text(), /api\("\/api\/activity"\)/);
+
+    const styles = await fetch(`${baseUrl}/styles.css`);
+    assert.equal(styles.status, 200);
+    assert.match(styles.headers.get("content-type") ?? "", /text\/css/);
+    assert.match(await styles.text(), /\.management-panel/);
+
+    const head = await fetch(`${baseUrl}/app.js`, { method: "HEAD" });
+    assert.equal(head.status, 200);
+    assert.equal(await head.text(), "");
+
+    const privateFile = await fetch(`${baseUrl}/worker/src/index.ts`);
+    assert.equal(privateFile.status, 404);
+    assert.doesNotMatch(await privateFile.text(), /export default/);
+
+    const unauthenticatedApi = await fetch(`${baseUrl}/api/me`);
+    assert.equal(unauthenticatedApi.status, 401);
+  } finally {
+    await app.close();
     await rm(directory, { recursive: true, force: true });
   }
 });

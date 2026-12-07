@@ -19,6 +19,44 @@ const translations = {
   }
 };
 
+const managementTranslations = {
+  ar: {
+    activityTitle:"آخر النشاطات", activityDescription:"سجل عمليات مساحة العمل وإجراءات الأمان.", activityEmpty:"مفيش نشاط مسجل لحد دلوقتي.",
+    settingsSessionsTitle:"الجلسات النشطة", settingsSessionsDescription:"راجع الجلسات المسجل دخولها وسجّل خروج الجلسات التانية.", sessionsEmpty:"مفيش جلسات نشطة.",
+    revokeOtherSessions:"تسجيل خروج باقي الجلسات", currentSession:"الجلسة الحالية", otherSession:"جلسة تانية", sessionCreated:"بدأت", sessionExpires:"تنتهي",
+    revokeConfirm:"تأكيد تسجيل الخروج من باقي الجلسات؟", revokeSuccess:"تم تسجيل الخروج من الجلسات التانية.", revokeFailed:"تعذر تسجيل الخروج من الجلسات التانية.",
+    activityActionCreate:"إنشاء Codespace", activityActionStart:"تشغيل Codespace", activityActionStop:"إيقاف Codespace", activityActionDelete:"حذف Codespace", activityActionUnlink:"فصل حساب GitHub"
+  },
+  en: {
+    activityTitle:"Recent activity", activityDescription:"Workspace operations and security events for your account.", activityEmpty:"No activity has been recorded yet.",
+    settingsSessionsTitle:"Active sessions", settingsSessionsDescription:"Review signed-in sessions and revoke the others.", sessionsEmpty:"No active sessions found.",
+    revokeOtherSessions:"Sign out other sessions", currentSession:"Current session", otherSession:"Other session", sessionCreated:"Started", sessionExpires:"Expires",
+    revokeConfirm:"Sign out of all other sessions?", revokeSuccess:"Other sessions were signed out.", revokeFailed:"Couldn't sign out other sessions.",
+    activityActionCreate:"Created a Codespace", activityActionStart:"Started a Codespace", activityActionStop:"Stopped a Codespace", activityActionDelete:"Deleted a Codespace", activityActionUnlink:"Unlinked a GitHub account"
+  },
+  zh: {
+    activityTitle:"最近活动", activityDescription:"此账户的工作区操作和安全事件。", activityEmpty:"暂时没有活动记录。",
+    settingsSessionsTitle:"活动会话", settingsSessionsDescription:"查看已登录的会话并撤销其他会话。", sessionsEmpty:"没有活动会话。",
+    revokeOtherSessions:"退出其他会话", currentSession:"当前会话", otherSession:"其他会话", sessionCreated:"开始时间", sessionExpires:"过期时间",
+    revokeConfirm:"确定退出所有其他会话吗？", revokeSuccess:"已退出其他会话。", revokeFailed:"无法退出其他会话。",
+    activityActionCreate:"创建了 Codespace", activityActionStart:"启动了 Codespace", activityActionStop:"停止了 Codespace", activityActionDelete:"删除了 Codespace", activityActionUnlink:"取消关联 GitHub 账户"
+  },
+  nl: {
+    activityTitle:"Recente activiteit", activityDescription:"Werkruimteacties en beveiligingsgebeurtenissen voor je account.", activityEmpty:"Er is nog geen activiteit geregistreerd.",
+    settingsSessionsTitle:"Actieve sessies", settingsSessionsDescription:"Bekijk aangemelde sessies en trek de andere in.", sessionsEmpty:"Geen actieve sessies gevonden.",
+    revokeOtherSessions:"Andere sessies afmelden", currentSession:"Huidige sessie", otherSession:"Andere sessie", sessionCreated:"Gestart", sessionExpires:"Verloopt",
+    revokeConfirm:"Alle andere sessies afmelden?", revokeSuccess:"Andere sessies zijn afgemeld.", revokeFailed:"Andere sessies konden niet worden afgemeld.",
+    activityActionCreate:"Codespace aangemaakt", activityActionStart:"Codespace gestart", activityActionStop:"Codespace gestopt", activityActionDelete:"Codespace verwijderd", activityActionUnlink:"GitHub-account ontkoppeld"
+  },
+  ja: {
+    activityTitle:"最近のアクティビティ", activityDescription:"アカウントのワークスペース操作とセキュリティイベント。", activityEmpty:"まだアクティビティはありません。",
+    settingsSessionsTitle:"アクティブなセッション", settingsSessionsDescription:"ログイン中のセッションを確認し、他のセッションを取り消します。", sessionsEmpty:"アクティブなセッションはありません。",
+    revokeOtherSessions:"他のセッションからログアウト", currentSession:"現在のセッション", otherSession:"他のセッション", sessionCreated:"開始", sessionExpires:"有効期限",
+    revokeConfirm:"他のすべてのセッションからログアウトしますか？", revokeSuccess:"他のセッションからログアウトしました。", revokeFailed:"他のセッションからログアウトできませんでした。",
+    activityActionCreate:"Codespace を作成", activityActionStart:"Codespace を開始", activityActionStop:"Codespace を停止", activityActionDelete:"Codespace を削除", activityActionUnlink:"GitHub アカウントの連携を解除"
+  }
+};
+
 const demoAccounts = [
   { id: "demo-primary", login: "demo-builder", avatar_url: null, primary: true },
   { id: "demo-studio", login: "demo-studio", avatar_url: null, primary: false }
@@ -44,14 +82,18 @@ let activeAccountId = null;
 let busyNames = new Set();
 
 function t(key) {
-  return translations[language]?.[key] || translations.en[key] || key;
+  return managementTranslations[language]?.[key] ||
+    translations[language]?.[key] ||
+    managementTranslations.en[key] ||
+    translations.en[key] ||
+    key;
 }
 function applyLanguage() {
   document.documentElement.lang = language;
   document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
   document.querySelectorAll("[data-i18n]").forEach((node) => {
     const key = node.getAttribute("data-i18n");
-    if (key && translations[language]?.[key]) node.textContent = t(key);
+    if (key && (translations[language]?.[key] || managementTranslations[language]?.[key])) node.textContent = t(key);
   });
   const select = $("#language-select");
   if (select) select.value = language;
@@ -373,14 +415,127 @@ function connectAccount() {
   const suffix = authRequired ? "" : "?mode=link";
   window.location.assign(API_BASE + "/auth/github/start" + suffix);
 }
+function formatLocalDate(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(language);
+}
+function activityLabel(action) {
+  const labels = {
+    "codespace.create": "activityActionCreate",
+    "codespace.start": "activityActionStart",
+    "codespace.stop": "activityActionStop",
+    "codespace.delete": "activityActionDelete",
+    "github_account.unlink": "activityActionUnlink"
+  };
+  return labels[action] ? t(labels[action]) : action;
+}
+function renderActivity(events) {
+  const list = $("#activity-list");
+  const empty = $("#activity-empty");
+  list.replaceChildren();
+  empty.classList.toggle("hidden", events.length > 0);
+  events.forEach((event) => {
+    const row = document.createElement("article");
+    row.className = "management-row";
+    const copy = document.createElement("div");
+    copy.className = "management-copy";
+    const title = document.createElement("strong");
+    title.textContent = activityLabel(event.action);
+    const details = document.createElement("small");
+    const resource = event.resourceId ? " · " + event.resourceId : "";
+    details.textContent = formatLocalDate(Number(event.createdAt) * 1000) + resource;
+    copy.append(title, details);
+    row.append(copy);
+    list.append(row);
+  });
+}
+async function loadActivity() {
+  const list = $("#activity-list");
+  const empty = $("#activity-empty");
+  if (mode !== "live") {
+    list.replaceChildren();
+    empty.textContent = mode === "auth" ? t("loginRequired") : t("backendMissing");
+    empty.classList.remove("hidden");
+    return;
+  }
+  try {
+    const data = await api("/api/activity");
+    renderActivity(Array.isArray(data?.events) ? data.events : []);
+  } catch (error) {
+    list.replaceChildren();
+    empty.textContent = error.message || t("actionFailed");
+    empty.classList.remove("hidden");
+  }
+}
+function renderSessions(sessions) {
+  const list = $("#session-list");
+  const empty = $("#sessions-empty");
+  const revokeButton = $("#revoke-other-sessions");
+  list.replaceChildren();
+  empty.classList.toggle("hidden", sessions.length > 0);
+  sessions.forEach((session) => {
+    const row = document.createElement("article");
+    row.className = "management-row";
+    const copy = document.createElement("div");
+    copy.className = "management-copy";
+    const title = document.createElement("strong");
+    title.textContent = session.isCurrent ? t("currentSession") : t("otherSession");
+    const details = document.createElement("small");
+    details.textContent = t("sessionCreated") + ": " + formatLocalDate(session.createdAt) +
+      " · " + t("sessionExpires") + ": " + formatLocalDate(Number(session.expiresAt) * 1000);
+    copy.append(title, details);
+    row.append(copy);
+    list.append(row);
+  });
+  revokeButton.disabled = mode !== "live" || sessions.filter((session) => !session.isCurrent).length === 0;
+}
+async function loadSessions() {
+  const list = $("#session-list");
+  const empty = $("#sessions-empty");
+  if (mode !== "live") {
+    list.replaceChildren();
+    empty.textContent = mode === "auth" ? t("loginRequired") : t("backendMissing");
+    empty.classList.remove("hidden");
+    $("#revoke-other-sessions").disabled = true;
+    return;
+  }
+  try {
+    const data = await api("/api/sessions");
+    renderSessions(Array.isArray(data?.sessions) ? data.sessions : []);
+  } catch (error) {
+    list.replaceChildren();
+    empty.textContent = error.message || t("actionFailed");
+    empty.classList.remove("hidden");
+    $("#revoke-other-sessions").disabled = true;
+  }
+}
+async function revokeOtherSessions() {
+  if (mode !== "live" || !window.confirm(t("revokeConfirm"))) return;
+  const button = $("#revoke-other-sessions");
+  button.disabled = true;
+  try {
+    await api("/api/sessions/revoke-others", { method: "POST" });
+    showToast(t("revokeSuccess"));
+    await loadSessions();
+  } catch (error) {
+    showToast(error.message || t("revokeFailed"), true);
+    await loadSessions();
+  }
+}
 function activateView(view) {
   document.querySelectorAll(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.view === view));
+  const isManagementView = view === "activity" || view === "settings";
+  $("#overview-view").classList.toggle("hidden", isManagementView);
+  $("#activity-view").classList.toggle("hidden", view !== "activity");
+  $("#settings-view").classList.toggle("hidden", view !== "settings");
   if (view === "workspaces") {
     $("#workspaces-panel").scrollIntoView({ behavior: "smooth", block: "start" });
   } else if (view === "accounts") {
     $("#accounts-panel").scrollIntoView({ behavior: "smooth", block: "start" });
-  } else if (view === "activity" || view === "settings") {
-    showToast(t("soonMessage"));
+  } else if (view === "activity") {
+    void loadActivity();
+  } else if (view === "settings") {
+    void loadSessions();
   } else {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -411,6 +566,7 @@ $("#workspace-rows").addEventListener("click", (event) => {
   if (button) handleWorkspaceAction(button);
 });
 $("#view-all-workspaces").addEventListener("click", () => activateView("workspaces"));
+$("#revoke-other-sessions").addEventListener("click", revokeOtherSessions);
 $("#dismiss-notice").addEventListener("click", () => $("#preview-notice").classList.add("hidden"));
 document.querySelectorAll(".nav-item").forEach((item) => item.addEventListener("click", () => {
   activateView(item.dataset.view);
