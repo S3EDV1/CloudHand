@@ -99,7 +99,7 @@ export function normalizeDiscoveredTools(raw: unknown, pageUrl: string): WebMcpT
     }
 
     const title = candidate.title;
-    if (title !== undefined && (typeof title !== "string" || title.length > MAX_TOOL_TITLE_LENGTH)) {
+    if (title !== undefined && title !== null && (typeof title !== "string" || title.length > MAX_TOOL_TITLE_LENGTH)) {
       throw new Error(`WebMCP tool ${name} has an invalid title.`);
     }
 
