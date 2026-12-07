@@ -7,8 +7,8 @@ The FastMCP server exposes browser and virtual-desktop tools. The current redesi
 - `WorkspaceRuntime` owns one Playwright browser session, one desktop adapter, and one shared FIFO operation queue.
 - `WorkspaceRuntimeRegistry` resolves one runtime by a server-owned, globally unique `workspaceId`. All authorized members of that workspace intentionally share the same browser and desktop.
 - The runtime registry is not keyed by user. User identity and membership are checked separately before every MCP tool resolves the workspace runtime.
-- `createAuthenticatedRuntimeResolver` requires verified MCP authentication, the `mcp` scope, non-empty `userId` and `workspaceId` claims, and a current server-side workspace membership authorization check.
-- Revoking one member blocks that member's future requests. It must not close a shared runtime while other authorized members still use the workspace. Closing the workspace itself closes its runtime.
+- `createAuthenticatedRuntimeResolver` requires verified MCP authentication, the `mcp` scope, non-empty `userId` and `workspaceId` claims, and a current server-side membership/permission check for every tool call. Read-only tools request `read`; browser/desktop actions and optional Gemini analysis request `control`.
+- Viewer access is limited to `read`; editor, manager, and owner roles may be granted `control` by the server-side authorizer. Revoking one member blocks that member's future requests. It must not close a shared runtime while other authorized members still use the workspace. Closing the workspace itself closes its runtime.
 - A runtime requires an explicit display provider. The registry requires an injected runtime factory so the host assigns a distinct X11 display and isolated desktop process to each workspace. It has no unsafe default factory that could make two workspaces control the same `DISPLAY`.
 
 The local stdio entrypoint and private HTTP preview each inject one explicit local runtime. The preview token is fixed and single-workspace; it does not currently provide per-user identity claims. The runtime registry is a code-level isolation primitive, not a Codespaces provisioner.
