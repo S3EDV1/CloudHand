@@ -65,7 +65,7 @@ Users must use their own linked GitHub accounts and stay within their own Codesp
 ## Still required before production
 
 - Live browser-based GitHub OAuth, refresh-token rotation, revocation, account unlink, and Codespaces lifecycle tests against a configured GitHub App.
-- Trusted-edge IP rate limits for unauthenticated OAuth start/callback routes. Do not trust arbitrary client-supplied forwarding headers.
+- Proxy-aware per-client rate limits for Node-host deployments behind a reverse proxy. The Node host safely limits by its immediate socket peer; configure the proxy to rate-limit individual clients and do not trust arbitrary forwarding headers.
 - Audit-event retention/export policy and cleanup; individual-session revocation and audit records for session revocation are not implemented.
 - Codespaces status polling and persistent workspace records.
 - Authenticated remote MCP transport with short-lived workspace-scoped credentials, per-workspace process/resource isolation, origin checks, rate limits, and cross-tenant tests. Do not expose the stdio MCP server over HTTP as-is.
