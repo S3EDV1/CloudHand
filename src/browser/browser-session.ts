@@ -7,6 +7,7 @@ export type BrowserLauncher = () => Promise<Browser>;
 
 export interface BrowserSessionOptions {
   headless?: boolean;
+  display?: string | (() => string | undefined) | undefined;
   launchBrowser?: BrowserLauncher;
 }
 
@@ -15,15 +16,24 @@ export class BrowserSession {
   private context: BrowserContext | undefined;
   private page: Page | undefined;
   private readonly launchBrowser: BrowserLauncher;
+  private readonly display: string | (() => string | undefined);
 
   constructor(
     private readonly queue: OperationQueue,
     options: BrowserSessionOptions = {},
   ) {
-    this.launchBrowser = options.launchBrowser ?? (() => chromium.launch({
-      headless: options.headless ?? process.env.CLOUDHAND_HEADLESS !== "false",
-      args: ["--no-sandbox", "--disable-dev-shm-usage"],
-    }));
+    this.display = options.display ?? (() => process.env.DISPLAY);
+    this.launchBrowser = options.launchBrowser ?? (() => {
+      const display = typeof this.display === "function" ? this.display() : this.display;
+      const env = { ...process.env };
+      if (display) env.DISPLAY = display;
+      else delete env.DISPLAY;
+      return chromium.launch({
+        headless: options.headless ?? process.env.CLOUDHAND_HEADLESS !== "false",
+        args: ["--no-sandbox", "--disable-dev-shm-usage"],
+        env,
+      });
+    });
   }
 
   private async getPageUnlocked(): Promise<Page> {
