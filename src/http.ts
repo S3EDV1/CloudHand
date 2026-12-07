@@ -31,6 +31,7 @@ export interface AuthenticatedMcpHandlerOptions {
   now?: () => number;
   runtime?: WorkspaceRuntime;
   runtimeResolver?: (context: McpContext) => WorkspaceRuntime | Promise<WorkspaceRuntime>;
+  tokenClaims?: Record<string, unknown>;
   closeRuntime?: () => Promise<void>;
   serverFactory?: (verifier: TokenVerifier, runtime: WorkspaceRuntime, runtimeResolver?: (context: McpContext) => WorkspaceRuntime | Promise<WorkspaceRuntime>) => FastMCP;
 }
@@ -124,13 +125,25 @@ export async function createAuthenticatedMcpHandler(
         clientId: "mouseclick-single-workspace",
         scopes: ["mcp"],
         expiresAt: options.expiresAt,
-        claims: { workspaceId: "single-workspace-preview" },
+        claims: { ...verifiedClaims },
       };
     },
   };
   if (options.runtimeResolver && !options.closeRuntime) {
     throw new Error("A runtimeResolver requires a closeRuntime callback.");
   }
+  if (options.runtimeResolver) {
+    const userId = options.tokenClaims?.userId;
+    const workspaceId = options.tokenClaims?.workspaceId;
+    if (typeof userId !== "string" || !userId.trim() ||
+        typeof workspaceId !== "string" || !workspaceId.trim()) {
+      throw new Error("A runtimeResolver requires trusted tokenClaims with userId and workspaceId.");
+    }
+  }
+  const verifiedClaims = {
+    ...(options.tokenClaims ?? {}),
+    ...(!options.tokenClaims?.workspaceId ? { workspaceId: "single-workspace-preview" } : {}),
+  };
   const runtime = options.runtime ?? new WorkspaceRuntime({
     userId: "local-preview",
     workspaceId: "single-workspace-preview",
