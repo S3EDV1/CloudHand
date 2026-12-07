@@ -11,13 +11,14 @@ class FakeD1 {
     private readonly refreshTokenCiphertext: string | null = null,
     private readonly accessExpiresAt: number | null = null,
     private readonly refreshExpiresAt: number | null = null,
+    private readonly requestCount = 1,
   ) {}
   prepare(query: string) {
     let values: unknown[] = [];
     const statement = {
       bind: (...args: unknown[]) => { values = args; return statement; },
       first: async <T>() => {
-        if (query.includes("rate_limit_buckets")) return { request_count: 1 } as T;
+        if (query.includes("rate_limit_buckets")) return { request_count: this.requestCount } as T;
         if (query.includes("FROM sessions")) {
           return { user_id: "tenant-a", expires_at: Math.floor(Date.now() / 1000) + 3600 } as T;
         }
@@ -213,6 +214,35 @@ test("GitHub account unlink requires same-origin and revokes credentials before 
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { ok: true, revoked: true });
     assert.equal(revokeCalled, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("GitHub account API reads are rate limited before contacting GitHub", async () => {
+  const accountId = "account_123456789012345678";
+  const encryptedToken = await encryptSecret("github-user-token", key);
+  const env = {
+    DB: new FakeD1(accountId, encryptedToken, null, null, null, 121),
+    GITHUB_CLIENT_ID: "client-id",
+    GITHUB_CLIENT_SECRET: "client-secret",
+    APP_BASE_URL: "https://mouseclick.example",
+    TOKEN_ENCRYPTION_KEY: key,
+  };
+  const originalFetch = globalThis.fetch;
+  let githubCalled = false;
+  globalThis.fetch = async () => {
+    githubCalled = true;
+    return new Response("[]", { status: 200 });
+  };
+  try {
+    const response = await worker.fetch(new Request(
+      "https://mouseclick.example/api/github/accounts/account_123456789012345678/repositories",
+      { headers: { Cookie: "__Host-mouseclick_session=session-value" } },
+    ), env as never);
+    assert.equal(response.status, 429);
+    assert.ok(Number(response.headers.get("Retry-After")) > 0);
+    assert.equal(githubCalled, false);
   } finally {
     globalThis.fetch = originalFetch;
   }
