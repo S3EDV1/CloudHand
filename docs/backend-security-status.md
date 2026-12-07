@@ -18,7 +18,7 @@ This document records the controls implemented in the backend-hardening branch a
 ## Limits and remaining work
 
 - The limits above are per user/account action key, not IP-based protection for unauthenticated OAuth start/callback traffic. A deployment-level edge/proxy limit is still required for public exposure.
-- Rate-limit buckets and audit events currently have no scheduled retention cleanup. Add a bounded cleanup/retention policy before long-term production use.
+- Expired OAuth transactions, sessions, and rate-limit buckets are cleaned opportunistically. Audit events still have no scheduled retention cleanup; define a bounded policy before long-term production use.
 - Audit history is available through a tenant-scoped API and dashboard view (latest 50 events); export and retention controls remain unimplemented.
 - There is no GitHub App authorization-revocation webhook handler yet. A revoked token is expected to fail at GitHub and may require the user to reconnect.
 - Session management now lists active sessions and revokes all other sessions while preserving the current one. Individual-session revocation remains open.
