@@ -93,7 +93,7 @@ function applyLanguage() {
   document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
   document.querySelectorAll("[data-i18n]").forEach((node) => {
     const key = node.getAttribute("data-i18n");
-    if (key && translations[language]?.[key]) node.textContent = t(key);
+    if (key && (translations[language]?.[key] || managementTranslations[language]?.[key])) node.textContent = t(key);
   });
   const select = $("#language-select");
   if (select) select.value = language;
