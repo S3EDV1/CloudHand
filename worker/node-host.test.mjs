@@ -108,6 +108,8 @@ test("portable Node host exposes tenant-scoped session and activity controls", a
       .run(tenantBHash, "tenant-session-b", now + 3600, new Date().toISOString());
     database.prepare("INSERT INTO audit_events (id, user_id, account_id, action, resource_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
       .run("event-a1", "tenant-session-a", "account-a", "codespace.create", "repo-42", now);
+    database.prepare("INSERT INTO audit_events (id, user_id, account_id, action, resource_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run("event-b1", "tenant-session-b", "account-b", "codespace.stop", "space-b", now);
 
     const headers = { Cookie: `__Host-mouseclick_session=${currentToken}` };
     const sessionsResponse = await fetch(`${baseUrl}/api/sessions`, { headers });
@@ -144,6 +146,13 @@ test("portable Node host exposes tenant-scoped session and activity controls", a
     });
     assert.equal(otherTenant.status, 200);
     assert.equal((await otherTenant.json()).sessions.length, 1);
+    const otherTenantActivity = await fetch(`${baseUrl}/api/activity`, {
+      headers: { Cookie: `__Host-mouseclick_session=${tenantBToken}` },
+    });
+    assert.equal(otherTenantActivity.status, 200);
+    const tenantBEvents = await otherTenantActivity.json();
+    assert.equal(tenantBEvents.events.length, 1);
+    assert.equal(tenantBEvents.events[0].resourceId, "space-b");
   } finally {
     database?.close();
     await app.close();
