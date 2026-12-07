@@ -14,6 +14,9 @@ The Worker routes are:
 - `GET /auth/github/start?mode=link`: start linking another GitHub identity; requires a current MouseClick session.
 - `GET /auth/github/callback`: validate state and browser binding, consume the transaction once, exchange the code server-side, verify the GitHub profile, then create/login or link the account.
 - `GET /api/me`: return the internal MouseClick user ID and safe linked-account metadata.
+- `GET /api/sessions`: list the current user's active sessions without returning token hashes.
+- `POST /api/sessions/revoke-others`: revoke all other sessions while preserving the current session; requires a matching same-origin request.
+- `GET /api/activity`: return the latest 50 audit events for the authenticated user only.
 - `POST /auth/logout`: revoke the current server-side session.
 - `GET /api/github/accounts/{accountId}/repositories`: list repositories visible to that selected linked account.
 - `GET /api/github/accounts/{accountId}/codespaces`: list that account's Codespaces. Optional `page` is bounded.
@@ -25,16 +28,18 @@ All account-token lookups include both the account ID and authenticated MouseCli
 
 ## D1 and encryption
 
-Apply `worker/migrations/0001_auth.sql` before using the Worker. It creates:
+Apply all numbered migrations in `worker/migrations/` before using the Worker. `0001_auth.sql` creates the core identity/session tables; `0002_security_controls.sql` adds rate-limit buckets and audit events. The portable Node host applies numbered migrations in order at startup. The schema includes:
 
 - `users`: internal MouseClick identities.
 - `github_accounts`: multiple GitHub identities per MouseClick user, unique by GitHub user ID.
 - `oauth_transactions`: short-lived one-time state, browser-binding hash, and encrypted PKCE verifier.
 - `sessions`: hashed opaque session tokens with expiry.
+- `rate_limit_buckets`: fixed-window per-user request counters.
+- `audit_events`: user-scoped records for successful Codespaces mutations and account unlinking.
 
 GitHub access/refresh tokens and PKCE verifiers use AES-256-GCM with a fresh 96-bit IV. The 32-byte encryption key is a Worker secret named `TOKEN_ENCRYPTION_KEY`, encoded as base64url. Never commit a real key. Losing the key makes stored tokens unrecoverable; rotation requires an explicit re-encryption migration.
 
-Session cookies are Secure, HttpOnly, SameSite=Lax and host-scoped. OAuth callbacks must arrive with the per-transaction browser-binding cookie and matching state. Link callbacks also require the same MouseClick session that initiated linking. OAuth transactions expire after 10 minutes and are consumed once.
+Session cookies are Secure, HttpOnly, SameSite=Lax and host-scoped. OAuth callbacks must arrive with the per-transaction browser-binding cookie and matching state. Link callbacks also require the same MouseClick session that initiated linking. OAuth transactions expire after 10 minutes and are consumed once. Expired OAuth transactions and sessions are cleaned opportunistically when OAuth starts; expired rate-limit buckets are cleaned during rate-limited requests. Audit-event retention still needs an explicit policy.
 
 ## Worker configuration
 
@@ -57,17 +62,20 @@ The create route verifies the repository with the same selected account before s
 
 Users must use their own linked GitHub accounts and stay within their own Codespaces quota. MouseClick must not rotate accounts to bypass usage limits.
 
-## Not yet implemented
+## Still required before production
 
-- Refresh-token rotation, expiry recovery, and revocation.
-- Unlink-account route with safe last-login handling.
-- Rate limits, audit events, idempotency, and abuse controls.
-- Full integration tests for OAuth replay, account collisions, session isolation, and cross-tenant access.
+- Live browser-based GitHub OAuth, refresh-token rotation, revocation, account unlink, and Codespaces lifecycle tests against a configured GitHub App.
+- Trusted-edge IP rate limits for unauthenticated OAuth start/callback routes. Do not trust arbitrary client-supplied forwarding headers.
+- Audit-event retention/export policy and cleanup; individual-session revocation and audit records for session revocation are not implemented.
 - Codespaces status polling and persistent workspace records.
-- Dashboard, authenticated live viewer, and remote MCP gateway.
-- Production deployment and manual browser-based OAuth test.
+- Authenticated remote MCP transport with short-lived workspace-scoped credentials, per-workspace process/resource isolation, origin checks, rate limits, and cross-tenant tests. Do not expose the stdio MCP server over HTTP as-is.
+- Team/project sharing authorization and manager-defined roles.
+- Authenticated live desktop viewer, evidence timeline, and tested Codespaces desktop lifecycle.
+- Production deployment, operational monitoring, backup/restore, and recovery procedures.
 
-Do not expose the Worker as a public beta until the above controls are implemented and reviewed.
+The dashboard UI exists in the open PR stack, but its Vercel preview is static and not connected to a live backend. The same-origin API/auth proxy must be configured before it can manage real GitHub resources.
+
+Do not expose the Worker or Node host as a public beta until the above controls are implemented and reviewed.
 
 ## Validation
 
