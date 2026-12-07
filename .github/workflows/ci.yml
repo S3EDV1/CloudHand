@@ -51,13 +51,13 @@ jobs:
           else:
               raise AssertionError('D1 schema did not enforce the user foreign key')
           db.execute("INSERT INTO users (id, created_at) VALUES ('consent-user', 'now')")
-db.execute("INSERT INTO oauth_consent_bindings (handle, user_id, expires_at) VALUES ('consent-handle', 'consent-user', 2000)")
-consumed = db.execute(
-    "DELETE FROM oauth_consent_bindings WHERE handle = ? AND user_id = ? AND expires_at > ? RETURNING handle",
-    ('consent-handle', 'consent-user', 1000)
-).fetchone()
-assert consumed == ('consent-handle',)
-assert db.execute("SELECT 1 FROM oauth_consent_bindings WHERE handle = 'consent-handle'").fetchone() is None
+          db.execute("INSERT INTO oauth_consent_bindings (handle, user_id, expires_at) VALUES ('consent-handle', 'consent-user', 2000)")
+          consumed = db.execute(
+              "DELETE FROM oauth_consent_bindings WHERE handle = ? AND user_id = ? AND expires_at > ? RETURNING handle",
+              ('consent-handle', 'consent-user', 1000)
+          ).fetchone()
+          assert consumed == ('consent-handle',)
+          assert db.execute("SELECT 1 FROM oauth_consent_bindings WHERE handle = 'consent-handle'").fetchone() is None
 print('D1 schema and foreign-key constraints are valid')
           PY
       - name: Run unit and desktop integration tests
