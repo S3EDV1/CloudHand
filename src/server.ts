@@ -1,13 +1,12 @@
 import { FastMCP, Image, ToolResult, type McpContext, type TokenVerifier } from "@prefecthq/fastmcp-ts/server";
 import * as z from "zod";
 import { WorkspaceRuntime } from "./runtime/workspace-runtime.js";
-import type { WorkspacePermission } from "./runtime/authenticated-runtime-resolver.js";
 import { observeDesktop } from "./desktop/observe.js";
 
 export interface MouseClickServerOptions {
   auth?: TokenVerifier;
   runtime?: WorkspaceRuntime;
-  resolveRuntime?: (context: McpContext, permission: WorkspacePermission) => WorkspaceRuntime | Promise<WorkspaceRuntime>;
+  resolveRuntime?: (context: McpContext) => WorkspaceRuntime | Promise<WorkspaceRuntime>;
 }
 
 export function createMouseClickServer(options: MouseClickServerOptions): FastMCP {
@@ -30,8 +29,8 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
     },
   });
 
-  const resolveRuntime = async (permission: WorkspacePermission): Promise<WorkspaceRuntime> => {
-    if (options.resolveRuntime) return options.resolveRuntime(server.getContext(), permission);
+  const resolveRuntime = async (): Promise<WorkspaceRuntime> => {
+    if (options.resolveRuntime) return options.resolveRuntime(server.getContext());
     if (options.runtime) return options.runtime;
     throw new Error("No workspace runtime is available for this MCP request.");
   };
@@ -43,7 +42,7 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
       input: z.object({ url: z.string().url() }),
     },
     async ({ url }) => {
-      const runtime = await resolveRuntime("control");
+      const runtime = await resolveRuntime();
       return `Opened: ${await runtime.browser.openPage(url)}`;
     },
   );
@@ -55,7 +54,7 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
       input: z.object({ selector: z.string().min(1).max(500) }),
     },
     async ({ selector }) => {
-      const runtime = await resolveRuntime("control");
+      const runtime = await resolveRuntime();
       return runtime.browser.clickElement(selector);
     },
   );
@@ -70,7 +69,7 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
       }),
     },
     async ({ selector, text }) => {
-      const runtime = await resolveRuntime("control");
+      const runtime = await resolveRuntime();
       return runtime.browser.typeText(selector, text);
     },
   );
@@ -82,7 +81,7 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
       input: z.object({ key: z.string().min(1).max(50) }),
     },
     async ({ key }) => {
-      const runtime = await resolveRuntime("control");
+      const runtime = await resolveRuntime();
       return runtime.browser.pressKey(key);
     },
   );
@@ -95,7 +94,7 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
       input: z.object({}),
     },
     async () => {
-      const runtime = await resolveRuntime("read");
+      const runtime = await resolveRuntime();
       return new ToolResult({
         content: [{ type: "text", text: JSON.stringify(await runtime.browser.discoverWebMcpTools()) }],
       });
@@ -110,7 +109,7 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
       input: z.object({}),
     },
     async () => {
-      const runtime = await resolveRuntime("read");
+      const runtime = await resolveRuntime();
       return new ToolResult({
         content: [{ type: "text", text: JSON.stringify(await runtime.browser.readPageState()) }],
       });
@@ -125,7 +124,7 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
       input: z.object({}),
     },
     async () => {
-      const runtime = await resolveRuntime("read");
+      const runtime = await resolveRuntime();
       return new Image(await runtime.browser.captureScreenshot(), "image/png");
     },
   );
@@ -137,7 +136,7 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
       input: z.object({}),
     },
     async () => {
-      const runtime = await resolveRuntime("control");
+      const runtime = await resolveRuntime();
       await runtime.browser.closeBrowser();
       return "Browser closed.";
     },
@@ -151,7 +150,7 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
       input: z.object({}),
     },
     async () => {
-      const runtime = await resolveRuntime("read");
+      const runtime = await resolveRuntime();
       return new ToolResult({
         content: [{ type: "text", text: JSON.stringify(await runtime.desktop.getDesktopSize()) }],
       });
@@ -168,7 +167,7 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
       }),
     },
     async ({ x, y }) => {
-      const runtime = await resolveRuntime("control");
+      const runtime = await resolveRuntime();
       return runtime.desktop.moveMouse(x, y);
     },
   );
@@ -180,7 +179,7 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
       input: z.object({ button: z.number().int().min(1).max(3) }),
     },
     async ({ button }) => {
-      const runtime = await resolveRuntime("control");
+      const runtime = await resolveRuntime();
       return runtime.desktop.clickMouse(button);
     },
   );
@@ -195,7 +194,7 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
       }),
     },
     async ({ direction, steps }) => {
-      const runtime = await resolveRuntime("control");
+      const runtime = await resolveRuntime();
       return runtime.desktop.scrollMouse(direction, steps);
     },
   );
@@ -207,7 +206,7 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
       input: z.object({ text: z.string().max(4_000) }),
     },
     async ({ text }) => {
-      const runtime = await resolveRuntime("control");
+      const runtime = await resolveRuntime();
       return runtime.desktop.typeDesktopText(text);
     },
   );
@@ -219,7 +218,7 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
       input: z.object({ key: z.string().min(1).max(40) }),
     },
     async ({ key }) => {
-      const runtime = await resolveRuntime("control");
+      const runtime = await resolveRuntime();
       return runtime.desktop.pressDesktopKey(key);
     },
   );
@@ -232,7 +231,7 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
       input: z.object({}),
     },
     async () => {
-      const runtime = await resolveRuntime("read");
+      const runtime = await resolveRuntime();
       return new Image(await runtime.desktop.captureDesktopScreenshot(), "image/png");
     },
   );
@@ -245,7 +244,7 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
       input: z.object({ question: z.string().max(2_000).optional() }),
     },
     async ({ question }) => {
-      const runtime = await resolveRuntime("control");
+      const runtime = await resolveRuntime();
       const result = await observeDesktop(runtime.desktop, question);
       const status = [
         `Captured at: ${result.capturedAt}`,
