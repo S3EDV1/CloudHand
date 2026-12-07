@@ -56,6 +56,14 @@ The target model is:
 
 Do not port the project to Rust or Python just to match a reference repository. The current work is I/O-bound browser/desktop control; a language rewrite requires benchmark evidence and a migration plan.
 
+## WebMCP boundaries
+
+WebMCP is a page-level API that complements the FastMCP server. The dashboard uses native `document.modelContext` to register read-only account/workspace summaries only after the control plane confirms a live authenticated session. It unregisters those tools when the auth mode changes. The browser runtime exposes a discovery-only MCP tool for the active page; the discovered metadata is origin-checked, size-bounded, and treated as untrusted.
+
+No website-provided tool can call MouseClick management APIs. Site annotations are informational only and are never authorization decisions. External tool execution is intentionally blocked until a trusted dashboard confirmation path is implemented. If `document.modelContext` is unavailable, Playwright/DOM and desktop tools remain the fallback. No WebMCP polyfill, MCP-B bridge, or React dependency is added in this phase; the dashboard remains dependency-free.
+
+The WebMCP Community Group report is a draft, not a W3C Standard. Use `document.modelContext` (not the removed `navigator.modelContext`) and feature-detect the API.
+
 ## Human viewer and evidence (not implemented yet)
 
 - The dashboard should show a selected cloud workspace through an authenticated, short-lived WebSocket/noVNC viewer.
