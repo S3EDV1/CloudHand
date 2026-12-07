@@ -37,6 +37,8 @@ Acceptance: FastMCP stdio behaves like the old server; FastMCP conformance passe
 
 ## Phase 2 — Workspace-scoped runtime
 
+Detailed design: `docs/superpowers/specs/2026-12-07-workspace-runtime-isolation.md`.
+
 1. Replace module-global browser variables with a `BrowserSession` owned by one workspace runtime.
 2. Replace desktop operations/global locks with a workspace-scoped desktop adapter and operation queue.
 3. Make every MCP tool resolve an explicit authorized workspace runtime.
