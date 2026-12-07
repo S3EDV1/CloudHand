@@ -15,14 +15,17 @@ This document separates implemented controls from production requirements. It is
 - Active sessions can be listed without exposing token hashes. Users can revoke all other sessions or one selected other session; the current session is protected.
 - The session identifier migration creates opaque IDs in a separate table and uses a trigger, so the public session ID is not the authentication token or its hash.
 - The portable Node host applies numbered migrations and serves the dashboard and same-origin APIs.
-- MCP tools are being migrated to Prefect's FastMCP TypeScript framework. stdio remains the default transport.
-- An optional stateless Streamable HTTP preview is implemented through FastMCP for one private workspace process. It requires a 32-byte random bearer token with a fixed expiry, exact Host validation, optional exact Origin allowlisting, a 1 MiB request-body cap, and a 120-request-per-minute per-process limit. The Codespaces forwarded port is configured private.
-- The remote MCP preview token is currently configured manually through environment variables. It is not issued, listed, rotated, or revoked through the dashboard.
+- MCP tools use Prefect's FastMCP TypeScript framework. stdio remains the default transport.
+- The optional Streamable HTTP preview uses a fixed-expiry 32-byte bearer token, exact Host validation, optional exact Origin allowlisting, a 1 MiB request-body cap, and a 120-request-per-minute per-process limit.
+- The MCP tool layer supports an injected workspace runtime or a request-context resolver. The resolver requires the verified `mcp` scope plus `userId` and `workspaceId` claims.
+- `WorkspaceRuntime`, `WorkspaceRuntimeRegistry`, and per-runtime operation queues now provide code-level browser/desktop state separation. Registry creation requires an injected runtime factory and explicit display assignment; no shared-display default is permitted.
+- Dashboard WebMCP registers read-only summaries only for a live authenticated dashboard session. External website WebMCP discovery is bounded and origin-checked; discovered metadata is untrusted and is not executable.
 
 ## Known limits
 
-- The remote MCP preview is single-workspace only. It does not yet have per-user/project/workspace credentials, team roles, cross-tenant authorization, or a central revocation API.
-- Browser and desktop adapters still use process-local state. A single Codespace process is the intended boundary for the preview, but the multi-workspace runtime manager and lifecycle isolation are not yet implemented.
+- The remote MCP preview remains single-workspace. Its configured static bearer token does not carry a user identity and is not a multi-user credential issuer.
+- No production runtime factory currently provisions a separate Codespace, Xvfb process, and display for each authorized workspace. The registry is an isolation primitive, not a workspace orchestrator.
+- Project/team membership, owner/manager/editor/viewer roles, and per-workspace credential issuance/revocation are not complete.
 - There is no authenticated dashboard live-desktop viewer or evidence timeline. The current noVNC path is a private development port, not a production viewer.
 - There is no GitHub App authorization-revocation webhook handler. Revoked GitHub grants may require a reconnect.
 - Expired OAuth transactions, sessions, and rate-limit buckets are cleaned opportunistically. Audit events have no scheduled retention cleanup or export controls.
@@ -33,12 +36,11 @@ This document separates implemented controls from production requirements. It is
 
 ## Required before production
 
-1. Complete FastMCP migration and compatibility tests on both stdio and authenticated HTTP.
-2. Implement workspace-scoped browser/desktop runtimes and prove cross-workspace isolation.
-3. Replace the manually configured preview token with hashed, expiring, revocable credentials bound to user, project, workspace, and scopes.
-4. Implement project/team memberships and owner/manager/editor/viewer authorization at API, MCP, and viewer boundaries.
-5. Implement a short-lived, authenticated WebSocket/noVNC viewer and real screenshot evidence timeline.
-6. Run live GitHub OAuth, token refresh/revocation, linked-account, and Codespaces lifecycle tests with a user-owned GitHub App test configuration. Never paste secrets into chat or commit them.
-7. Define audit retention, backup/restore, deletion, and proxy-aware operational policies.
-8. Complete DNS/IP/redirect/download hardening, dependency/container review, and an independent security review.
-9. Keep the release candidate in draft until every required check passes. Merge and deployment require separate owner approval.
+1. Implement a runtime factory that provisions and owns one isolated Codespace/desktop display per workspace, including start/stop/revoke cleanup.
+2. Replace the manually configured preview token with expiring, revocable credentials bound to user, project, workspace, and scopes.
+3. Implement project/team memberships and owner/manager/editor/viewer authorization at API, MCP, and viewer boundaries.
+4. Implement a short-lived, authenticated WebSocket/noVNC viewer and real screenshot evidence timeline.
+5. Run live GitHub OAuth, token refresh/revocation, linked-account, and Codespaces lifecycle tests with a user-owned GitHub App test configuration. Never paste secrets into chat or commit them.
+6. Define audit retention, backup/restore, deletion, and proxy-aware operational policies.
+7. Complete DNS/IP/redirect/download hardening, dependency/container review, and an independent security review.
+8. Keep the release candidate in draft until every required check passes. Merge and deployment require separate owner approval.
