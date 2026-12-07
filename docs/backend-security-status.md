@@ -15,6 +15,7 @@ This document records the controls implemented in the backend-hardening branch a
 - SQLite self-hosting applies all numbered SQL migrations in order. CI validates all migration files.
 - Authenticated users can list their active sessions without exposing token hashes and revoke other sessions while preserving the current session; the mutation requires a matching Origin.
 - Authenticated users can view the latest 50 audit events scoped to their own user ID.
+- An optional single-workspace stateless MCP HTTP preview is added in the open PR stack. It uses a fixed-expiry bearer token, exact Host validation, an optional Origin allowlist, a 1 MiB request-body limit, and a per-process request limit; the Codespaces port is private. Tokens are configured manually in the Codespace and are not centrally issued or revoked by the dashboard.
 
 ## Limits and remaining work
 
