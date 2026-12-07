@@ -147,9 +147,7 @@ export async function createAuthenticatedMcpHandler(
   if (typeof verifiedClaims.workspaceId !== "string" || !verifiedClaims.workspaceId.trim()) {
     throw new Error("Verified MCP token claims must include a non-empty workspaceId.");
   }
-  const runtimeWorkspaceId = typeof verifiedClaims.workspaceId === "string"
-    ? verifiedClaims.workspaceId
-    : "single-workspace-preview";
+  const runtimeWorkspaceId = verifiedClaims.workspaceId;
   if (options.runtime && options.runtime.identity.workspaceId !== runtimeWorkspaceId) {
     throw new Error("Provided workspace runtime does not match the verified token workspaceId.");
   }
