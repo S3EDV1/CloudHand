@@ -117,7 +117,13 @@ function syncDashboardWebMcp(modeOverride = mode) {
     validateSession: async (expectedUserId) => {
       try {
         const current = await api("/api/me");
-        return typeof expectedUserId === "string" && current?.userId === expectedUserId;
+        const expectedAccountIds = accounts.map((account) => String(account.id)).sort();
+        const currentAccountIds = Array.isArray(current?.githubAccounts)
+          ? current.githubAccounts.map((account) => String(account.id)).sort()
+          : [];
+        return typeof expectedUserId === "string" &&
+          current?.userId === expectedUserId &&
+          JSON.stringify(currentAccountIds) === JSON.stringify(expectedAccountIds);
       } catch {
         return false;
       }
