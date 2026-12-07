@@ -528,8 +528,8 @@ async function listSessions(request: Request, env: Env): Promise<Response> {
   if (!rawToken) return json({ error: "Authentication required." }, 401);
   const currentTokenHash = await sha256(rawToken);
   const result = await env.DB.prepare(
-    "SELECT token_hash, created_at, expires_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY created_at DESC LIMIT 50",
-  ).bind(userId, Math.floor(Date.now() / 1000)).run<{
+    "SELECT token_hash, created_at, expires_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY CASE WHEN token_hash = ? THEN 0 ELSE 1 END, created_at DESC LIMIT 50",
+  ).bind(userId, Math.floor(Date.now() / 1000), currentTokenHash).run<{
     token_hash: string; created_at: string; expires_at: number;
   }>();
   return json({
