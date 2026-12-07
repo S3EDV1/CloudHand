@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { runInNewContext } from "node:vm";
+import test from "node:test";
+
+const source = readFileSync(resolve(process.cwd(), "dashboard/webmcp.js"), "utf8");
+
+function createHarness(supported = true) {
+  const registered = new Map();
+  const warnings = [];
+  const modelContext = supported
+    ? {
+        registerTool(tool, options = {}) {
+          if (options.signal?.aborted) throw new Error("Registration was aborted");
+          registered.set(tool.name, tool);
+          options.signal?.addEventListener("abort", () => registered.delete(tool.name), { once: true });
+          return Promise.resolve();
+        },
+      }
+    : undefined;
+  const window = {};
+  runInNewContext(source, {
+    window,
+    document: { modelContext },
+    AbortController,
+    console: { warn: (...args) => warnings.push(args) },
+  });
+  return { sync: window.MouseClickWebMCP.sync, registered, warnings };
+}
+
+test("dashboard WebMCP registers read-only tools only for authenticated live data", async () => {
+  const harness = createHarness();
+  harness.sync({
+    mode: "live",
+    accounts: [
+      { id: "gh-1", login: "owner", primary: true, accessToken: "must-not-leak" },
+      { id: "gh-2", login: "linked", primary: false, refreshToken: "must-not-leak" },
+    ],
+    workspaces: [
+      {
+        id: "ws-1",
+        name: "project-space",
+        repository: { full_name: "owner/project" },
+        state: "Available",
+        last_used_at: "2026-12-07T10:00:00.000Z",
+        token: "must-not-leak",
+      },
+    ],
+  });
+
+  assert.deepEqual([...harness.registered.keys()].sort(), [
+    "mouseclick_get_overview",
+    "mouseclick_list_github_accounts",
+    "mouseclick_list_workspaces",
+  ]);
+
+  const accounts = await harness.registered.get("mouseclick_list_github_accounts").execute({});
+  assert.deepEqual(accounts, [{ id: "gh-1", login: "owner", primary: true }, { id: "gh-2", login: "linked", primary: false }]);
+  assert.equal(JSON.stringify(accounts).includes("must-not-leak"), false);
+
+  const workspaces = await harness.registered.get("mouseclick_list_workspaces").execute({});
+  assert.deepEqual(workspaces, [{
+    id: "ws-1",
+    name: "project-space",
+    repository: "owner/project",
+    state: "Available",
+    lastUsedAt: "2026-12-07T10:00:00.000Z",
+  }]);
+  assert.equal(JSON.stringify(workspaces).includes("must-not-leak"), false);
+
+  const overview = await harness.registered.get("mouseclick_get_overview").execute({});
+  assert.deepEqual(overview, { accounts: 2, workspaces: 1, running: 1, stopped: 0 });
+});
+
+test("dashboard WebMCP unregisters tools when live authentication is lost", () => {
+  const harness = createHarness();
+  harness.sync({ mode: "live", accounts: [{ id: "gh-1", login: "owner" }], workspaces: [] });
+  assert.equal(harness.registered.size, 3);
+
+  harness.sync({ mode: "auth", accounts: [], workspaces: [] });
+  assert.equal(harness.registered.size, 0);
+});
+
+test("dashboard WebMCP never exposes demo or preview data", () => {
+  const harness = createHarness();
+  harness.sync({ mode: "demo", accounts: [{ id: "demo", login: "sample" }], workspaces: [{ id: "demo-ws" }] });
+  harness.sync({ mode: "loading", accounts: [], workspaces: [] });
+  assert.equal(harness.registered.size, 0);
+});
+
+test("dashboard WebMCP degrades safely when the browser API is unavailable", () => {
+  const harness = createHarness(false);
+  assert.doesNotThrow(() => harness.sync({ mode: "live", accounts: [], workspaces: [] }));
+  assert.equal(harness.registered.size, 0);
+});
