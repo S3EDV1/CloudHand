@@ -8,6 +8,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
 import { getMcpAccess } from "./mcp-auth.js";
+import { consumeConsentBinding, discardConsentBinding, recordConsentBinding } from "./consent-binding.js";
 import legacyWorker, {
   currentUser,
   decryptSecret,
@@ -80,6 +81,7 @@ async function authorize(request: Request, env: McpEnv): Promise<Response> {
       const authRequest = await oauth.parseAuthRequest(request);
       const details = await oauth.describeConsent(authRequest);
       const consent = await oauth.beginConsent(authRequest);
+      await recordConsentBinding(env.DB, consent.handle, userId, Math.floor(Date.now() / 1000));
       consent.headers.set("Content-Type", "text/html; charset=utf-8");
       consent.headers.set("Cache-Control", "no-store");
       return new Response(consentPage(details, consent.handle), { headers: consent.headers });
@@ -87,6 +89,19 @@ async function authorize(request: Request, env: McpEnv): Promise<Response> {
     if (request.method === "POST") {
       const form = await request.formData();
       const handle = String(form.get("handle") ?? "");
+      const boundToInitiatingUser = await consumeConsentBinding(
+        env.DB,
+        handle,
+        userId,
+        Math.floor(Date.now() / 1000),
+      );
+      if (!boundToInitiatingUser) {
+        await discardConsentBinding(env.DB, handle);
+        return new Response("Consent expired or the signed-in account changed. Restart authorization.", {
+          status: 401,
+          headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+        });
+      }
       if (form.get("decision") !== "approve") {
         const denied = await oauth.denyConsent(request, handle);
         return new Response(null, { status: 302, headers: denied.headers });
