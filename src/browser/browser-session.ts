@@ -3,7 +3,7 @@ import { OperationQueue } from "../shared/operation-queue.js";
 import { validateBrowserUrl } from "../security/url-policy.js";
 import { discoverWebMcpToolsFromPage } from "./webmcp.js";
 
-export type BrowserLauncher = () => Promise<Browser>;
+export type BrowserLauncher = (display: string | undefined) => Promise<Browser>;
 
 export interface BrowserSessionOptions {
   headless?: boolean;
@@ -23,8 +23,7 @@ export class BrowserSession {
     options: BrowserSessionOptions = {},
   ) {
     this.display = options.display ?? (() => process.env.DISPLAY);
-    this.launchBrowser = options.launchBrowser ?? (() => {
-      const display = typeof this.display === "function" ? this.display() : this.display;
+    this.launchBrowser = options.launchBrowser ?? ((display) => {
       const env = { ...process.env };
       if (display) env.DISPLAY = display;
       else delete env.DISPLAY;
@@ -38,7 +37,8 @@ export class BrowserSession {
 
   private async getPageUnlocked(): Promise<Page> {
     if (!this.browser || !this.browser.isConnected()) {
-      this.browser = await this.launchBrowser();
+      const display = typeof this.display === "function" ? this.display() : this.display;
+      this.browser = await this.launchBrowser(display);
       this.context = undefined;
       this.page = undefined;
     }
