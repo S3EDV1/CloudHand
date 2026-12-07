@@ -26,27 +26,27 @@ test("authenticated runtime resolver rejects missing or incomplete verified clai
   const resolveRuntime = createAuthenticatedRuntimeResolver(registry, async () => true);
 
   await assert.rejects(
-    resolveRuntime({ auth: undefined, requestId: "no-auth" } as unknown as McpContext),
+    resolveRuntime({ auth: undefined, requestId: "no-auth" } as unknown as McpContext, "read"),
     /authentication is required/i,
   );
   await assert.rejects(
-    resolveRuntime({ auth: { token: "x", scopes: ["mcp"], claims: { workspaceId: "w1" } }, requestId: "no-user" } as unknown as McpContext),
+    resolveRuntime({ auth: { token: "x", scopes: ["mcp"], claims: { workspaceId: "w1" } }, requestId: "no-user" } as unknown as McpContext, "read"),
     /userId claim/i,
   );
   await assert.rejects(
-    resolveRuntime({ auth: { token: "x", scopes: ["mcp"], claims: { userId: "user-1" } }, requestId: "no-workspace" } as unknown as McpContext),
+    resolveRuntime({ auth: { token: "x", scopes: ["mcp"], claims: { userId: "user-1" } }, requestId: "no-workspace" } as unknown as McpContext, "read"),
     /workspaceId claim/i,
   );
   await assert.rejects(
-    resolveRuntime(context("user-1", "workspace-1", [])),
+    resolveRuntime(context("user-1", "workspace-1", []), "read"),
     /mcp scope/i,
   );
   await assert.rejects(
-    resolveRuntime(context(" user-1", "workspace-1")),
+    resolveRuntime(context(" user-1", "workspace-1"), "read"),
     /invalid userId/i,
   );
   await assert.rejects(
-    resolveRuntime(context("user-1", "workspace-1 ")),
+    resolveRuntime(context("user-1", "workspace-1 "), "read"),
     /invalid workspaceId/i,
   );
   assert.equal(registry.activeCount, 0);
@@ -67,9 +67,9 @@ test("authorized members of one workspace share its runtime, while different wor
     async (_context, userId, workspaceId) => authorized.has(`${userId}:${workspaceId}`),
   );
 
-  const firstMember = await resolveRuntime(context("user-1", "workspace-1"));
-  const secondMember = await resolveRuntime(context("user-2", "workspace-1"));
-  const otherWorkspace = await resolveRuntime(context("user-1", "workspace-2"));
+  const firstMember = await resolveRuntime(context("user-1", "workspace-1"), "read");
+  const secondMember = await resolveRuntime(context("user-2", "workspace-1"), "read");
+  const otherWorkspace = await resolveRuntime(context("user-1", "workspace-2"), "read");
 
   assert.equal(firstMember, secondMember);
   assert.notEqual(firstMember, otherWorkspace);
