@@ -60,7 +60,7 @@ This implementation is not yet production-ready. CI tests and the local desktop/
 - There is no GitHub App authorization-revocation webhook handler yet.
 - Session management supports current-session logout, listing active sessions, and revoking all other sessions. Individual-session revocation remains unimplemented.
 - Cross-tenant authorization, multiple real GitHub accounts, and real Codespaces billing/lifecycle need end-to-end verification.
-- Remote MCP transport and authenticated desktop viewer are not implemented yet. Shared teams and workspace authorization are intentionally out of scope.
+- The OAuth-protected remote MCP Worker now exists in source, with account-scoped list/start tools. Deployment, live MCP client interoperability, workspace-bound credential lifecycle, graceful Codespace stop, and an authenticated desktop viewer remain incomplete. Shared teams and workspace authorization are intentionally out of scope.
 
 ## Deployment notes
 
