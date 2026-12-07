@@ -19,6 +19,9 @@ export class WorkspaceRuntime {
   readonly browser: BrowserSession;
   readonly desktop: DesktopSession;
   private closePromise: Promise<void> | undefined;
+  private displayResolved = false;
+  private resolvedDisplay: string | undefined;
+  private readonly displayProvider: () => string | undefined;
 
   constructor(options: WorkspaceRuntimeOptions) {
     const userId = options.userId.trim();
@@ -27,14 +30,24 @@ export class WorkspaceRuntime {
     if (!workspaceId || workspaceId.length > 256) throw new Error("Workspace runtime requires a valid workspaceId.");
 
     this.identity = Object.freeze({ userId, workspaceId });
+    const configuredDisplay = options.display;
+    this.displayProvider = () => {
+      if (!this.displayResolved) {
+        this.resolvedDisplay = typeof configuredDisplay === "function"
+          ? configuredDisplay()
+          : configuredDisplay;
+        this.displayResolved = true;
+      }
+      return this.resolvedDisplay;
+    };
     this.queue = new OperationQueue();
     this.browser = new BrowserSession(this.queue, {
       ...options.browser,
-      display: options.display,
+      display: this.displayProvider,
     });
     this.desktop = new DesktopSession(this.queue, {
       ...options.desktop,
-      display: options.display,
+      display: this.displayProvider,
     });
   }
 
