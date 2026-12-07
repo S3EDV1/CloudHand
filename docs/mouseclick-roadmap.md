@@ -30,6 +30,28 @@ A passing prototype CI run is not evidence that the public multi-user product is
 - **Human desktop viewer:** private, authenticated, short-lived access to the matching workspace. Viewer credentials must not be shared across users or exposed in logs.
 - **Persistence:** store only the control-plane metadata needed to recover user workspaces. Document exactly what survives stop, rebuild, deletion, and quota exhaustion.
 
+## Required visual capabilities
+
+The product must support **both live desktop viewing and screenshot-based AI vision/evidence**. This is a core capability, not an optional cosmetic feature.
+
+- A user can open a live view of their own cloud workspace from the dashboard, with authenticated workspace-scoped access and explicit disconnect/pause controls.
+- The agent can capture the current desktop on demand, inspect the image using a vision-capable model, and repeat capture after meaningful actions to verify the visible result.
+- A task/activity history can show before-and-after screenshots with timestamps, the action performed, and a truthful result status.
+- The agent can return screenshot/image content to MCP clients that support image content. The UI should also make the evidence available even when an MCP host cannot display images.
+- Live viewing for the human and AI visual analysis are separate data paths. Do not stream every frame to the model by default. Prefer on-demand and event-triggered frames; any continuous AI vision mode must be opt-in and rate-limited.
+- The dashboard must visibly indicate when viewing/capture is active and offer a stop control.
+- Screenshots and streams must be isolated by user/workspace, protected from unauthorized access, and covered by retention/deletion rules before public beta.
+
+### Visual capability acceptance criteria
+
+1. A user can open, pause, resume, and disconnect the live viewer for exactly one authorized workspace.
+2. A screenshot tool returns a valid image and metadata for the selected workspace.
+3. The agent can receive the screenshot as image input when a vision provider is configured; unsupported/no-provider states are reported clearly, never simulated.
+4. A test task records a before image, performs a visible action, captures an after image, and presents both images in the activity history.
+5. Negative tests prove a user cannot view or retrieve another user's stream or screenshots.
+6. Viewer disconnect/revocation takes effect promptly; expired sessions cannot reconnect.
+7. No image or video content is written to application logs.
+
 ## Delivery stages
 
 ### Stage 0 — Repository baseline and product contract
