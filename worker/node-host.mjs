@@ -88,7 +88,8 @@ async function handleRequest(request, response, env) {
     const cookies = webResponse.headers.getSetCookie?.() ?? [];
     if (cookies.length) response.setHeader("Set-Cookie", cookies);
     const payload = method === "HEAD" ? null : Buffer.from(await webResponse.arrayBuffer());
-    response.end(payload);
+    if (payload) response.end(payload);
+    else response.end();
   } catch (error) {
     const statusCode = Number.isInteger(error?.statusCode) ? error.statusCode : 500;
     response.statusCode = statusCode;
