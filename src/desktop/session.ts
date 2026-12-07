@@ -35,8 +35,17 @@ function run(command: string, args: string[]): Promise<{ stdout: string; stderr:
 
 async function getScreenSize(): Promise<{ width: number; height: number }> {
   const { stdout } = await run("xdotool", ["getdisplaygeometry"]);
-  const [width, height] = stdout.trim().split(/\s+/).map(Number);
-  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+  const dimensions = stdout.trim().split(/\s+/).map(Number);
+  const width = dimensions[0];
+  const height = dimensions[1];
+  if (
+    width === undefined ||
+    height === undefined ||
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
     throw new Error("Could not determine virtual desktop dimensions.");
   }
   return { width, height };
