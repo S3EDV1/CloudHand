@@ -172,7 +172,7 @@ The Vercel preview is static and is not connected to a live backend. Do not pres
 
 The dashboard offers Start and Stop actions for each listed Codespace. Use **Stop** when pausing work; closing a browser tab does not stop a Codespace. Starting it later resumes the same saved workspace. Stop ends compute usage, but storage continues to count while the Codespace exists. Do not choose Delete when you intend to resume later.
 
-New Codespaces default to a **10-minute idle timeout** to reduce unattended compute usage. GitHub also enforces a 12-hour maximum lifetime for a running Codespace, after which it stops and can be restarted.
+New Codespaces keep GitHub’s **30-minute default idle timeout** until we verify that MouseClick’s remote desktop and MCP-driven automation reliably count as Codespaces activity. Users can choose 5, 10, 15, 60, or 120 minutes when creating a workspace. GitHub also enforces a 12-hour maximum lifetime for a running Codespace, after which it stops and can be restarted.
 
 Current included quota for personal accounts on GitHub Free is **120 core-hours and 15 GB-month of storage per month**. Core-hours scale with machine size: a 2-core machine uses 2 core-hours per running hour; a 4-core machine uses 4. Organization and enterprise plans do not include this personal free quota. These limits can change; check GitHub's [billing documentation](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces).
 
