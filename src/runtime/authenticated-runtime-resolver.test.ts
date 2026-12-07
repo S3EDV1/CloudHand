@@ -41,6 +41,14 @@ test("authenticated runtime resolver rejects missing or incomplete verified clai
     resolveRuntime(context("user-1", "workspace-1", [])),
     /mcp scope/i,
   );
+  await assert.rejects(
+    resolveRuntime(context(" user-1", "workspace-1")),
+    /invalid userId/i,
+  );
+  await assert.rejects(
+    resolveRuntime(context("user-1", "workspace-1 ")),
+    /invalid workspaceId/i,
+  );
   assert.equal(registry.activeCount, 0);
 });
 
