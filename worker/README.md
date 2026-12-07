@@ -52,7 +52,7 @@ This implementation is not yet production-ready. CI tests and the local desktop/
 
 - Live GitHub App OAuth, expiring-token issuance, refresh-token rotation, and grant revocation have not been tested against a configured GitHub App.
 - Refresh-token rotation still needs a live multi-instance concurrency test. A concurrent request may briefly fail if it tries the old refresh token before the winning request commits the rotated token.
-- Per-user/account rate limits do not protect unauthenticated OAuth start/callback endpoints by source IP. Add deployment-level rate limiting at a trusted reverse proxy or edge before public exposure.
+- Unauthenticated OAuth start/callback routes now have fixed-window limits of 30/minute and 60/minute per source-IP hash. Cloudflare supplies `CF-Connecting-IP`; the Node host strips client-supplied copies and derives it from the socket peer. Behind a reverse proxy, all users may share the proxy IP, so configure per-client rate limits at that proxy. Do not trust arbitrary `X-Forwarded-For` headers.
 - Expired OAuth transactions, sessions, and rate-limit buckets are cleaned opportunistically. Audit events still need a bounded retention policy and cleanup.
 - Audit history and session management are now available in the dashboard, but individual-session revocation and audit export are not implemented.
 - There is no GitHub App authorization-revocation webhook handler yet.
