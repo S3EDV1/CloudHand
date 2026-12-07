@@ -147,6 +147,7 @@ export async function createAuthenticatedMcpHandler(
   const runtime = options.runtime ?? new WorkspaceRuntime({
     userId: "local-preview",
     workspaceId: "single-workspace-preview",
+    display: () => process.env.DISPLAY,
   });
   const server = options.serverFactory?.(verifier, runtime, options.runtimeResolver) ?? createMouseClickServer({
     auth: verifier,
