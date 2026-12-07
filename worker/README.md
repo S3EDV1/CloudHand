@@ -4,7 +4,7 @@ The GitHub authentication and Codespaces API control plane can run on a regular 
 
 ## Requirements
 
-- Node.js 24.15.0 or newer (uses the built-in `node:sqlite` module; no SQLite npm package is installed).
+- Node.js 24.15.0 or newer for the self-hosted SQLite host (uses built-in `node:sqlite`; no SQLite npm package is installed). The existing MCP server remains compatible with Node.js 22+.
 - A persistent writable directory for the SQLite database.
 - HTTPS termination in production (for example, a reverse proxy). The Node process should normally bind to localhost behind that proxy.
 - Outbound HTTPS access to GitHub OAuth and REST APIs.
