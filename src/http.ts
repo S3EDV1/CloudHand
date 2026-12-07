@@ -144,9 +144,14 @@ export async function createAuthenticatedMcpHandler(
     ...(options.tokenClaims ?? {}),
     ...(!options.tokenClaims?.workspaceId ? { workspaceId: "single-workspace-preview" } : {}),
   };
+  const runtimeWorkspaceId = typeof verifiedClaims.workspaceId === "string"
+    ? verifiedClaims.workspaceId
+    : "single-workspace-preview";
+  if (options.runtime && options.runtime.identity.workspaceId !== runtimeWorkspaceId) {
+    throw new Error("Provided workspace runtime does not match the verified token workspaceId.");
+  }
   const runtime = options.runtime ?? new WorkspaceRuntime({
-    workspaceId: "single-workspace-preview",
-    display: () => process.env.DISPLAY,
+    workspaceId: runtimeWorkspaceId,
     display: () => process.env.DISPLAY,
   });
   const server = options.serverFactory?.(verifier, runtime, options.runtimeResolver) ?? createMouseClickServer({
