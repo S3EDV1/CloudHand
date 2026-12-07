@@ -27,9 +27,9 @@ test("portable Node host applies migrations and serves public and protected rout
     assert.ok(address && typeof address === "object");
     const baseUrl = `http://127.0.0.1:${address.port}`;
 
-    const health = await fetch(baseUrl);
+    const health = await fetch(`${baseUrl}/healthz`);
     assert.equal(health.status, 200);
-    assert.match(await health.text(), /MouseClick control plane/);
+    assert.deepEqual(await health.json(), { status: "ok" });
 
     const privateRoute = await fetch(`${baseUrl}/api/me`);
     assert.equal(privateRoute.status, 401);
