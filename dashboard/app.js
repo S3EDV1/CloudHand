@@ -446,14 +446,6 @@ function renderActivity(events) {
     details.textContent = formatLocalDate(Number(event.createdAt) * 1000) + resource;
     copy.append(title, details);
     row.append(copy);
-    if (!session.isCurrent && session.sessionId) {
-      const revoke = document.createElement("button");
-      revoke.type = "button";
-      revoke.className = "button button-secondary session-revoke-button";
-      revoke.dataset.sessionId = session.sessionId;
-      revoke.textContent = t("revokeSession");
-      row.append(revoke);
-    }
     list.append(row);
   });
 }
@@ -493,6 +485,14 @@ function renderSessions(sessions) {
       " · " + t("sessionExpires") + ": " + formatLocalDate(Number(session.expiresAt) * 1000);
     copy.append(title, details);
     row.append(copy);
+    if (!session.isCurrent && session.sessionId) {
+      const revoke = document.createElement("button");
+      revoke.type = "button";
+      revoke.className = "button button-secondary session-revoke-button";
+      revoke.dataset.sessionId = session.sessionId;
+      revoke.textContent = t("revokeSession");
+      row.append(revoke);
+    }
     list.append(row);
   });
   revokeButton.disabled = mode !== "live" || sessions.filter((session) => !session.isCurrent).length === 0;
