@@ -31,5 +31,5 @@ This document records the controls implemented in the backend-hardening branch a
 2. Apply migration `0002_security_controls.sql` to any existing D1 database before deploying the updated Worker.
 3. Configure a GitHub App with expiring user tokens and verify the `offline_access` flow.
 4. Test account linking/unlinking with two real GitHub accounts and confirm tenant isolation.
-5. Add rate-limit retention, audit retention/access controls, and unauthenticated OAuth abuse protection.
+5. Add an explicit audit retention/access policy and configure per-client OAuth rate limits at the reverse proxy for Node deployments.
 6. Complete security review and explicit approval before production deployment.
