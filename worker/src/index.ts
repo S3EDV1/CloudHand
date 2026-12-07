@@ -245,8 +245,8 @@ async function finishOAuth(request: Request, env: Env): Promise<Response> {
 
   const session = randomToken(32);
   const sessionExpires = now + SESSION_TTL_SECONDS;
-  await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at, session_id) VALUES (?, ?, ?, ?, ?)")
-    .bind(await sha256(session), userId, sessionExpires, nowIso, randomToken(18)).run();
+  await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+    .bind(await sha256(session), userId, sessionExpires, nowIso).run();
   return redirect(appUrl(env, "/dashboard"), [sessionCookie(session, SESSION_TTL_SECONDS), clearOAuthCookie]);
 }
 
