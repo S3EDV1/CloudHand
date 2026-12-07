@@ -347,9 +347,11 @@ test("portable Node host safely reapplies the session identifier migration on re
   let second;
   try {
     first = await createControlPlaneServer(options);
+    await new Promise((resolve) => first.server.listen(0, "127.0.0.1", resolve));
     await first.close();
     first = undefined;
     second = await createControlPlaneServer(options);
+    await new Promise((resolve) => second.server.listen(0, "127.0.0.1", resolve));
     await second.close();
     second = undefined;
   } finally {
