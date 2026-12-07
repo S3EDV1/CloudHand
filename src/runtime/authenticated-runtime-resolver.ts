@@ -4,16 +4,20 @@ import {
   type WorkspaceRuntime,
 } from "./workspace-runtime.js";
 
+export type WorkspaceAuthorizer = (
+  context: McpContext,
+  userId: string,
+  workspaceId: string,
+) => boolean | Promise<boolean>;
+
 export function createAuthenticatedRuntimeResolver(
   registry: WorkspaceRuntimeRegistry,
-): (context: McpContext) => WorkspaceRuntime {
-  return (context) => {
+  authorizeWorkspace: WorkspaceAuthorizer,
+): (context: McpContext) => Promise<WorkspaceRuntime> {
+  return async (context) => {
     const auth = context.auth;
     if (!auth) throw new Error("MouseClick authentication is required to resolve a workspace runtime.");
-
-    if (!auth.scopes.includes("mcp")) {
-      throw new Error("Verified MCP token is missing the mcp scope.");
-    }
+    if (!auth.scopes.includes("mcp")) throw new Error("Verified MCP token is missing the mcp scope.");
 
     const userId = auth.claims.userId;
     const workspaceId = auth.claims.workspaceId;
@@ -24,6 +28,10 @@ export function createAuthenticatedRuntimeResolver(
       throw new Error("Verified MCP token is missing the workspaceId claim.");
     }
 
-    return registry.getOrCreate({ userId, workspaceId });
+    if (!await authorizeWorkspace(context, userId, workspaceId)) {
+      throw new Error("User is not authorized for this workspace.");
+    }
+
+    return registry.getOrCreate({ workspaceId });
   };
 }
