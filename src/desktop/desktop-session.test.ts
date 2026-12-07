@@ -37,12 +37,17 @@ test("desktop sessions use their own display and queue", async () => {
 test("desktop screenshot and dimensions are captured atomically in one workspace queue", async () => {
   const events: string[] = [];
   let releaseScreenshot!: () => void;
+  let markScreenshotStarted!: () => void;
   const screenshotGate = new Promise<void>((resolve) => {
     releaseScreenshot = resolve;
+  });
+  const screenshotStarted = new Promise<void>((resolve) => {
+    markScreenshotStarted = resolve;
   });
 
   const runner: DesktopCommandRunner = async (command, args, display) => {
     events.push(`${command}:${args[0] ?? ""}:start`);
+    if (command === "scrot") markScreenshotStarted();
     if (command === "scrot") {
       await screenshotGate;
       const path = args[1];
@@ -58,8 +63,8 @@ test("desktop screenshot and dimensions are captured atomically in one workspace
   const queue = new OperationQueue();
   const desktop = new DesktopSession(queue, { display: ":7", runCommand: runner });
   const capture = desktop.captureDesktopScreenshotAndSize();
-  await Promise.resolve();
   const move = desktop.moveMouse(10, 10);
+  await screenshotStarted;
 
   assert.deepEqual(events, ["scrot:-o:start"]);
   releaseScreenshot();
