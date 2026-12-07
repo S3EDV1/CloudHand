@@ -37,11 +37,12 @@ export class BrowserSession {
     if (!activeBrowser) throw new Error("Browser failed to initialize.");
 
     if (!this.context) {
-      this.context = await activeBrowser.newContext({
+      const context = await activeBrowser.newContext({
         viewport: { width: 1365, height: 900 },
         acceptDownloads: false,
       });
-      await this.context.route("**/*", async (route) => {
+      this.context = context;
+      await context.route("**/*", async (route) => {
         try {
           validateBrowserUrl(route.request().url());
         } catch {
@@ -56,8 +57,9 @@ export class BrowserSession {
     if (!activeContext) throw new Error("Browser context failed to initialize.");
 
     if (!this.page || this.page.isClosed()) {
-      this.page = await activeContext.newPage();
-      this.page.setDefaultTimeout(10_000);
+      const page = await activeContext.newPage();
+      this.page = page;
+      page.setDefaultTimeout(10_000);
     }
 
     const activePage = this.page;
