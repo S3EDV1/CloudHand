@@ -119,6 +119,9 @@ export async function createAuthenticatedMcpHandler(
         return new Response("Forbidden origin.", { status: 403 });
       }
 
+      const authInfo = await authenticate(request);
+      if (authInfo instanceof Response) return authInfo;
+
       const currentWindow = Math.floor(Date.now() / 60_000);
       if (currentWindow !== windowStart) {
         windowStart = currentWindow;
@@ -131,9 +134,6 @@ export async function createAuthenticatedMcpHandler(
           headers: { "Cache-Control": "no-store", "Retry-After": "60" },
         });
       }
-
-      const authInfo = await authenticate(request);
-      if (authInfo instanceof Response) return authInfo;
       if (request.body && await exceedsBodyLimit(request, maxBodyBytes)) {
         return new Response("Request body too large.", { status: 413 });
       }
