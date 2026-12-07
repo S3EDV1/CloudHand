@@ -432,6 +432,36 @@ async function me(request: Request, env: Env): Promise<Response> {
   ).bind(userId).run<{ id: string; github_user_id: number; login: string; avatar_url: string | null; access_expires_at: number | null; refresh_expires_at: number | null; created_at: string }>();
   return json({ userId, githubAccounts: accounts.results ?? [] });
 }
+async function unlinkGitHubAccount(request: Request, env: Env, accountId: string): Promise<Response> {
+  if (!hasSameOrigin(request, env)) return json({ error: "Invalid request origin." }, 403);
+  const userId = await currentUser(request, env);
+  if (!userId) return json({ error: "Authentication required." }, 401);
+  if (!/^[A-Za-z0-9_-]{12,64}$/.test(accountId)) return json({ error: "Invalid GitHub account ID." }, 400);
+  const account = await env.DB.prepare(
+    "SELECT access_token_ciphertext FROM github_accounts WHERE id = ? AND user_id = ?",
+  ).bind(accountId, userId).first<{ access_token_ciphertext: string }>();
+  if (!account) return json({ error: "GitHub account not found for this user." }, 404);
+  const token = await decryptSecret(account.access_token_ciphertext, env.TOKEN_ENCRYPTION_KEY);
+  const credentials = btoa(env.GITHUB_CLIENT_ID + ":" + env.GITHUB_CLIENT_SECRET);
+  const revoke = await fetch(
+    "https://api.github.com/applications/" + encodeURIComponent(env.GITHUB_CLIENT_ID) + "/token",
+    {
+      method: "DELETE",
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: "Basic " + credentials,
+        "Content-Type": "application/json",
+        "X-GitHub-Api-Version": GITHUB_API_VERSION,
+      },
+      body: JSON.stringify({ access_token: token }),
+    },
+  );
+  if (!revoke.ok && revoke.status !== 404) {
+    return json({ error: "GitHub did not confirm token revocation. The account was not unlinked." }, 502);
+  }
+  await env.DB.prepare("DELETE FROM github_accounts WHERE id = ? AND user_id = ?").bind(accountId, userId).run();
+  return json({ ok: true, revoked: true });
+}
 async function logout(request: Request, env: Env): Promise<Response> {
   const raw = cookieValue(request, SESSION_COOKIE);
   if (raw) await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256(raw)).run();
@@ -445,6 +475,8 @@ export default {
       if (request.method === "GET" && url.pathname === "/auth/github/start") return await beginOAuth(request, env);
       if (request.method === "GET" && url.pathname === "/auth/github/callback") return await finishOAuth(request, env);
       if (request.method === "GET" && url.pathname === "/api/me") return await me(request, env);
+      const unlinkMatch = url.pathname.match(/^\/api\/github\/accounts\/([A-Za-z0-9_-]{12,64})$/);
+      if (request.method === "DELETE" && unlinkMatch) return await unlinkGitHubAccount(request, env, unlinkMatch[1]!);
       const reposMatch = url.pathname.match(/^\/api\/github\/accounts\/([A-Za-z0-9_-]{12,64})\/repositories$/);
       if (request.method === "GET" && reposMatch) return await listAccountRepositories(request, env, reposMatch[1]!);
       const spacesMatch = url.pathname.match(/^\/api\/github\/accounts\/([A-Za-z0-9_-]{12,64})\/codespaces$/);
