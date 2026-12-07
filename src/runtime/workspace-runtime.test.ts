@@ -145,7 +145,7 @@ test("separate workspace runtimes use distinct stable X11 displays", async () =>
       desktop: {
         runCommand: async (_command, _args, display) => {
           usedDisplays.push(display);
-          return { stdout: "1024 768\\n", stderr: "" };
+          return { stdout: "1024 768\n", stderr: "" };
         },
       },
     }),
