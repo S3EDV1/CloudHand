@@ -91,8 +91,10 @@ test("portable Node host exposes tenant-scoped session and activity controls", a
     const baseUrl = `http://127.0.0.1:${address.port}`;
     const currentToken = "current-session-token-123456789";
     const otherToken = "other-session-token-1234567890";
+    const tenantBToken = "tenant-b-session-token-123456789";
     const currentHash = createHash("sha256").update(currentToken).digest("base64url");
     const otherHash = createHash("sha256").update(otherToken).digest("base64url");
+    const tenantBHash = createHash("sha256").update(tenantBToken).digest("base64url");
     const now = Math.floor(Date.now() / 1000);
 
     database = new DatabaseSync(options.dbPath);
@@ -103,7 +105,7 @@ test("portable Node host exposes tenant-scoped session and activity controls", a
     database.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
       .run(otherHash, "tenant-session-a", now + 3600, new Date().toISOString());
     database.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
-      .run("unrelated-session-hash", "tenant-session-b", now + 3600, new Date().toISOString());
+      .run(tenantBHash, "tenant-session-b", now + 3600, new Date().toISOString());
     database.prepare("INSERT INTO audit_events (id, user_id, account_id, action, resource_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
       .run("event-a1", "tenant-session-a", "account-a", "codespace.create", "repo-42", now);
 
@@ -138,9 +140,10 @@ test("portable Node host exposes tenant-scoped session and activity controls", a
     const remaining = await fetch(`${baseUrl}/api/sessions`, { headers });
     assert.equal((await remaining.json()).sessions.length, 1);
     const otherTenant = await fetch(`${baseUrl}/api/sessions`, {
-      headers: { Cookie: "__Host-mouseclick_session=other-tenant-session" },
+      headers: { Cookie: `__Host-mouseclick_session=${tenantBToken}` },
     });
-    assert.equal(otherTenant.status, 401);
+    assert.equal(otherTenant.status, 200);
+    assert.equal((await otherTenant.json()).sessions.length, 1);
   } finally {
     database?.close();
     await app.close();
