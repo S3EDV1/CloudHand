@@ -24,6 +24,29 @@ test("normalizes WebMCP tools while preserving the active page origin", () => {
   }]);
 });
 
+test("normalizes nullable and serialized schemas returned by current WebMCP Tool objects", () => {
+  const tools = normalizeDiscoveredTools([{
+    name: "current_tool_shape",
+    description: "Current WebMCP Tool interface shape",
+    origin: "https://example.com",
+    inputSchema: JSON.stringify({ type: "object", properties: { query: { type: "string" } } }),
+    outputSchema: null,
+    annotations: null,
+  }], pageUrl);
+
+  assert.deepEqual(tools[0]?.inputSchema, {
+    type: "object",
+    properties: { query: { type: "string" } },
+  });
+  assert.equal(tools[0]?.outputSchema, undefined);
+  assert.deepEqual(tools[0]?.annotations, {
+    readOnlyHint: false,
+    consequentialHint: false,
+    untrustedContentHint: false,
+    debugging: false,
+  });
+});
+
 test("rejects non-canonical tool origins", () => {
   assert.throws(() => normalizeDiscoveredTools([{
     name: "origin_path",
