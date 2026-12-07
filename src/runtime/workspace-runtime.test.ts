@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { Browser } from "playwright";
 import {
   WorkspaceRuntime,
   WorkspaceRuntimeRegistry,
@@ -25,6 +26,54 @@ test("workspace runtimes keep their browser, desktop, queue, and identity separa
   assert.equal(first.isClosed, true);
   assert.equal(second.isClosed, false);
   await second.close();
+});
+
+test("browser and desktop adapters use one memoized workspace display", async () => {
+  let displayCalls = 0;
+  let browserDisplay: string | undefined;
+  let desktopDisplay: string | undefined;
+  const page = {
+    isClosed: () => false,
+    setDefaultTimeout: () => undefined,
+    url: () => "about:blank",
+    title: async () => "workspace",
+  };
+  const context = {
+    route: async () => undefined,
+    newPage: async () => page,
+  };
+  const browser = {
+    isConnected: () => true,
+    newContext: async () => context,
+    close: async () => undefined,
+  } as unknown as Browser;
+
+  const runtime = new WorkspaceRuntime({
+    workspaceId: "workspace-display",
+    display: () => {
+      displayCalls += 1;
+      return ":888";
+    },
+    browser: {
+      launchBrowser: async (display) => {
+        browserDisplay = display;
+        return browser;
+      },
+    },
+    desktop: {
+      runCommand: async (_command, _args, display) => {
+        desktopDisplay = display;
+        return { stdout: "1280 720\\n", stderr: "" };
+      },
+    },
+  });
+
+  await runtime.browser.readPageState();
+  await runtime.desktop.getDesktopSize();
+  assert.equal(browserDisplay, ":888");
+  assert.equal(desktopDisplay, ":888");
+  assert.equal(displayCalls, 1);
+  await runtime.close();
 });
 
 test("runtime retries display resolution until the virtual desktop is ready", async () => {
