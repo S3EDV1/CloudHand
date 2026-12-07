@@ -42,6 +42,7 @@ The server applies all numbered SQL migrations on startup, enables SQLite foreig
 - Account unlinking requests GitHub grant revocation before deleting the local linked-account record.
 - Codespaces create/start/stop/delete operations require a same-origin request. Codespaces creation validates fields and limits the request body to 8 KB while streaming.
 - Persistent fixed-window rate limits apply to authenticated GitHub account reads (120/minute), Codespaces creation (5/minute), Codespaces state changes (10/minute), and account unlink attempts (5/minute).
+- Unauthenticated OAuth start/callback routes also use hashed source-IP fixed-window limits of 30/minute and 60/minute respectively.
 - Successful Codespaces mutations and account unlinking write audit events without recording tokens or request bodies.
 - `GET /api/activity` returns the latest 50 audit events for the authenticated user only.
 - `GET /api/sessions` lists up to 50 active sessions with the current session first and without exposing token hashes; `POST /api/sessions/revoke-others` revokes other sessions while preserving the current session and requires a same-origin request.
