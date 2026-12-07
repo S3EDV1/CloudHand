@@ -241,7 +241,7 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
     {
       name: "desktop_observe",
       description: "Capture the full virtual desktop and optionally analyze the screenshot with Google Gemini. Cloud upload is disabled unless MOUSECLICK_ENABLE_CLOUD_VISION=true is explicitly set.",
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
       input: z.object({ question: z.string().max(2_000).optional() }),
     },
     async ({ question }) => {
