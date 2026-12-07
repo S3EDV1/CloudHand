@@ -30,8 +30,12 @@ export class WorkspaceRuntime {
   constructor(options: WorkspaceRuntimeOptions) {
     const workspaceId = options.workspaceId.trim();
     if (!workspaceId || workspaceId.length > 256) throw new Error("Workspace runtime requires a valid workspaceId.");
+    const userId = options.userId?.trim();
+    if (options.userId !== undefined && (!userId || userId.length > 256 || userId !== options.userId)) {
+      throw new Error("Workspace runtime requires a valid userId when user-scoped.");
+    }
 
-    this.identity = Object.freeze({ workspaceId });
+    this.identity = Object.freeze(userId ? { userId, workspaceId } : { workspaceId });
     const configuredDisplay = options.display;
     this.closeDisplay = options.closeDisplay;
     this.displayProvider = () => {
