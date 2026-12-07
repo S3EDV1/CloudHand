@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
-import { createAuthenticatedMcpHandler } from "./http.js";
+import { createAuthenticatedMcpHandler, createNodeMcpHttpServer } from "./http.js";
 
 const TOKEN = "test-token-that-is-long-enough-for-a-256-bit-secret-value";
 const options = {
@@ -128,5 +128,55 @@ test("remote MCP rejects request bodies over the configured limit", async () => 
     assert.equal(response.status, 413);
   } finally {
     await handler.close();
+  }
+});
+
+
+test("Node HTTP adapter forwards an authenticated MCP initialize request", async () => {
+  const names = [
+    "MOUSECLICK_MCP_PUBLIC_ORIGIN",
+    "MOUSECLICK_MCP_TOKEN",
+    "MOUSECLICK_MCP_TOKEN_EXPIRES_AT",
+    "MOUSECLICK_MCP_ALLOWED_ORIGINS",
+  ];
+  const previous = new Map(names.map((name) => [name, process.env[name]]));
+  process.env.MOUSECLICK_MCP_PUBLIC_ORIGIN = "https://mcp.example.test";
+  process.env.MOUSECLICK_MCP_TOKEN = TOKEN;
+  process.env.MOUSECLICK_MCP_TOKEN_EXPIRES_AT = String(Math.floor(Date.now() / 1000) + 3600);
+  process.env.MOUSECLICK_MCP_ALLOWED_ORIGINS = "https://client.example.test";
+
+  const app = await createNodeMcpHttpServer();
+  try {
+    await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+    const address = app.server.address();
+    assert.ok(address && typeof address === "object");
+    const response = await fetch(`http://127.0.0.1:${address.port}/mcp`, {
+      method: "POST",
+      headers: {
+        Host: "mcp.example.test",
+        Origin: "https://client.example.test",
+        Authorization: `Bearer ${TOKEN}`,
+        Accept: "application/json, text/event-stream",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-03-26",
+          capabilities: {},
+          clientInfo: { name: "node-http-test-client", version: "0.1.0" },
+        },
+      }),
+    });
+    assert.equal(response.status, 200);
+  } finally {
+    await app.close();
+    for (const name of names) {
+      const value = previous.get(name);
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
   }
 });
