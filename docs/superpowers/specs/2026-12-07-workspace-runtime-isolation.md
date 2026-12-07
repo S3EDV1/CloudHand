@@ -39,12 +39,12 @@ Owns one OperationQueue, one BrowserSession, and one DesktopSession. It exposes 
 
 ### WorkspaceRuntimeRegistry
 
-Maps a verified (userId, workspaceId) pair to one runtime. The registry:
+Maps one authorized workspaceId to one shared runtime. The registry:
 - rejects blank identities;
 - never accepts a user-supplied runtime key without authorization;
-- returns the same runtime for repeated authorized lookups;
-- prevents two different users from sharing the same workspace runtime;
-- supports explicit close by workspace stop or auth revocation;
+- returns the same runtime for every authorized member of the same workspace;
+- relies on a required membership/role authorizer before each runtime lookup;
+- supports explicit close by workspace stop; revoking one member's access must not close a runtime still used by other members;
 - has a configurable maximum active-runtime count and fails closed when capacity is reached rather than silently reusing another runtime.
 
 ## FastMCP integration
@@ -71,7 +71,7 @@ Management APIs and browser tools share the same authorization policy in later p
 5. Closing one runtime does not close another runtime's browser or interrupt its queue.
 6. Runtime close waits for in-flight work and is idempotent.
 7. Composite desktop observation cannot interleave with a mouse/keyboard action in the same workspace.
-8. A different user cannot resolve or close another user's runtime even if the workspace ID matches.
+8. A user without current workspace membership cannot resolve a runtime; revoking one member does not close the shared runtime for other members.
 9. MCP tools resolve runtime only from verified context; passing a different workspace ID in tool input cannot switch runtime.
 10. Local stdio uses an explicit local runtime and does not expose a shared remote runtime.
 
@@ -85,4 +85,4 @@ Management APIs and browser tools share the same authorization policy in later p
 
 ## Acceptance
 
-Two independent workspace runtimes have no shared mutable browser, desktop, or queue state. Every tool operation is bound to a runtime resolved from trusted identity. Isolation, concurrency, and cleanup tests pass.
+Two different workspace runtimes have no shared mutable browser, desktop, or queue state. Every tool operation is bound to a runtime resolved from verified user/workspace claims plus a current membership authorizer. Authorized members of the same workspace share one runtime. Isolation, concurrency, revocation, and cleanup tests pass.
