@@ -1,5 +1,6 @@
 import OAuthProvider, {
   AuthorizationError,
+  insufficientScope,
   type ConsentDescription,
   type OAuthHelpers,
 } from "@cloudflare/workers-oauth-provider";
@@ -211,10 +212,6 @@ function createMcpServer(env: McpEnv, userId: string, canWrite: boolean): McpSer
     "codespace_stop",
     {
       description: "Stop is intentionally unavailable until the authenticated runtime can drain AI operations and confirm filesystem saves. No stop request is sent and no Codespace is deleted.",
-      inputSchema: z.object({
-        accountId: z.string().min(12).max(64),
-        codespaceName: z.string().regex(/^[A-Za-z0-9-]{1,64}$/),
-      }),
     },
     async () => result({
       stopped: false,
@@ -236,7 +233,10 @@ const apiHandler = {
     if (!auth.auth?.scope?.includes("mcp:read")) {
       return new Response("Missing mcp:read scope.", { status: 403 });
     }
-    const canWrite = auth.auth.scope.includes("mcp:write");
+    if (!auth.auth.scope.includes("mcp:write")) {
+      return insufficientScope(auth.auth as never, ["mcp:write"]);
+    }
+    const canWrite = true;
     const hostname = new URL(env.MCP_RESOURCE_URL).hostname;
     const handler = createMcpHandler(() => createMcpServer(env, props.userId, canWrite), {
       route: "/mcp",
@@ -264,7 +264,7 @@ function createProvider(env: McpEnv) {
     tokenEndpoint: "/oauth/token",
     clientRegistrationEndpoint: "/oauth/register",
     scopesSupported: ["mcp:read", "mcp:write", "offline_access"],
-    requiredScopes: ["mcp:read"],
+    requiredScopes: ["mcp:read", "mcp:write"],
     resourceMetadata: {
       resource: env.MCP_RESOURCE_URL,
       authorization_servers: [env.MCP_ISSUER_URL],
