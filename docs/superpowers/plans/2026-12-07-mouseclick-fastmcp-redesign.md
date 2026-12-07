@@ -17,9 +17,10 @@ Design: `docs/superpowers/specs/2026-12-07-mouseclick-fastmcp-redesign.md`
 ## Phase 0 — Baseline and compatibility contract
 
 1. Inventory every MCP tool, schema, return content, browser behavior, desktop behavior, API route, migration, and dashboard action.
-2. Capture golden compatibility fixtures for MCP tool discovery and deterministic validation/error cases.
-3. Repair the test script so it discovers tests recursively; prove the existing CI regression is caught by the test command.
-4. Record current runtime constraints and container startup behavior.
+2. Review the five approved reference repositories and record what is applied, deferred, or not applicable in `docs/reference-review.md`.
+3. Capture golden compatibility fixtures for MCP tool discovery and deterministic validation/error cases.
+4. Repair the test script so it discovers tests recursively; prove the existing CI regression is caught by the test command.
+5. Record current runtime constraints and container startup behavior.
 
 Acceptance: inventory checked into docs; full current test command actually discovers nested tests; baseline CI on this branch is green or failures are explicitly triaged.
 
