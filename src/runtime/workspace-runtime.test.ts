@@ -34,7 +34,7 @@ test("runtime retries display resolution until the virtual desktop is ready", as
     display: () => display,
     desktop: {
       runCommand: async (_command, _args, activeDisplay) => ({
-        stdout: activeDisplay === ":777" ? "1280 720\\n" : "",
+        stdout: activeDisplay === ":777" ? "1280 720\n" : "",
         stderr: "",
       }),
     },
