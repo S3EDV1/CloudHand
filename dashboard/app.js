@@ -107,6 +107,13 @@ function showToast(message, isError = false) {
   $("#toast-region").append(toast);
   window.setTimeout(() => toast.remove(), 3400);
 }
+function syncDashboardWebMcp(modeOverride = mode) {
+  window.MouseClickWebMCP?.sync({
+    mode: modeOverride,
+    accounts,
+    workspaces,
+  });
+}
 async function api(path, options = {}) {
   const headers = new Headers(options.headers || {});
   if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
@@ -256,18 +263,25 @@ function render() {
   }
 }
 async function loadWorkspacesForAccounts() {
-  if (mode !== "live") return;
+  if (mode !== "live") {
+    syncDashboardWebMcp();
+    return;
+  }
+  syncDashboardWebMcp("loading");
+  workspaces = [];
+  render();
   if (!activeAccountId) {
-    workspaces = [];
-    render();
+    syncDashboardWebMcp();
     return;
   }
   try {
     const data = await api("/api/github/accounts/" + encodeURIComponent(activeAccountId) + "/codespaces?page=1");
     workspaces = (data?.codespaces || []).map((item) => ({ ...item, accountId: activeAccountId }));
     render();
+    syncDashboardWebMcp();
   } catch (error) {
     showToast(error.message || t("actionFailed"), true);
+    syncDashboardWebMcp("loading");
   }
 }
 async function loadDashboard() {
@@ -287,6 +301,7 @@ async function loadDashboard() {
       accounts = [];
       workspaces = [];
       render();
+      syncDashboardWebMcp();
       return;
     }
     mode = "demo";
@@ -295,6 +310,7 @@ async function loadDashboard() {
     workspaces = demoWorkspaces.map((item) => ({ ...item }));
     activeAccountId = accounts[0].id;
     render();
+    syncDashboardWebMcp();
   }
 }
 function openCreateModal() {
