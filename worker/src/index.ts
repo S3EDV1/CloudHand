@@ -625,6 +625,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
       const url = new URL(request.url);
+      if (request.method === "GET" && url.pathname === "/healthz") return json({ status: "ok" });
       if (request.method === "GET" && url.pathname === "/auth/github/start") return await beginOAuth(request, env);
       if (request.method === "GET" && url.pathname === "/auth/github/callback") return await finishOAuth(request, env);
       if (request.method === "GET" && url.pathname === "/api/me") return await me(request, env);
@@ -645,8 +646,7 @@ export default {
         if (!hasSameOrigin(request, env)) return json({ error: "Invalid request origin." }, 403);
         return await logout(request, env);
       }
-      if (url.pathname.startsWith("/auth/") || url.pathname.startsWith("/api/")) return json({ error: "Not found." }, 404);
-      return new Response("MouseClick control plane", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+      return json({ error: "Not found." }, 404);
     } catch {
       return json({ error: "Internal server error." }, 500);
     }
