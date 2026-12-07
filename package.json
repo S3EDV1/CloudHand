@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build:control-plane": "tsc -p worker/node-tsconfig.json",
     "start:control-plane": "node worker/node-host.mjs",
-    "test:control-plane": "node --test worker/node-host.test.mjs"
+    "test:control-plane": "node --test worker/node-host.test.mjs",
+    "start:http": "node dist/http.js"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
