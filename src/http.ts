@@ -134,7 +134,7 @@ export async function createAuthenticatedMcpHandler(
 
       const authInfo = await authenticate(request);
       if (authInfo instanceof Response) return authInfo;
-      if (request.method === "POST" && await exceedsBodyLimit(request, maxBodyBytes)) {
+      if (request.body && await exceedsBodyLimit(request, maxBodyBytes)) {
         return new Response("Request body too large.", { status: 413 });
       }
       return handler.fetch(request, { authInfo });
