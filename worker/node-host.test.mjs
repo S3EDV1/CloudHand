@@ -215,3 +215,44 @@ test("portable Node host rate-limits unauthenticated OAuth routes by the socket 
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test("portable Node host serves the dashboard from the same origin as its authenticated API", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "mouseclick-dashboard-host-"));
+  const app = await createControlPlaneServer(testOptions(directory));
+  try {
+    await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+    const address = app.server.address();
+    assert.ok(address && typeof address === "object");
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    const page = await fetch(`${baseUrl}/`);
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get("content-type") ?? "", /text\/html/);
+    assert.match(await page.text(), /<title>MouseClick \| Dashboard<\/title>/);
+
+    const script = await fetch(`${baseUrl}/app.js`);
+    assert.equal(script.status, 200);
+    assert.match(script.headers.get("content-type") ?? "", /javascript/);
+    assert.match(await script.text(), /api\("\/api\/activity"\)/);
+
+    const styles = await fetch(`${baseUrl}/styles.css`);
+    assert.equal(styles.status, 200);
+    assert.match(styles.headers.get("content-type") ?? "", /text\/css/);
+    assert.match(await styles.text(), /\.management-panel/);
+
+    const head = await fetch(`${baseUrl}/app.js`, { method: "HEAD" });
+    assert.equal(head.status, 200);
+    assert.equal(await head.text(), "");
+
+    const privateFile = await fetch(`${baseUrl}/worker/src/index.ts`);
+    assert.equal(privateFile.status, 404);
+    assert.doesNotMatch(await privateFile.text(), /export default/);
+
+    const unauthenticatedApi = await fetch(`${baseUrl}/api/me`);
+    assert.equal(unauthenticatedApi.status, 401);
+  } finally {
+    await app.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
