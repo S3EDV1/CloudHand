@@ -50,7 +50,7 @@ test("registry fails closed at its active runtime limit", async () => {
 });
 
 test("closing a user removes only that user's workspaces", async () => {
-  const registry = new WorkspaceRuntimeRegistry();
+  const registry = new WorkspaceRuntimeRegistry({ maxActiveRuntimes: 3 });
   const first = registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-1" });
   const second = registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-2" });
   const other = registry.getOrCreate({ userId: "user-b", workspaceId: "workspace-1" });
