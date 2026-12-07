@@ -101,3 +101,18 @@ GitHub Codespaces is not a permanent VM. It has included monthly compute and sto
 - **One browser session per MCP process:** avoids accidental cross-user session sharing in the prototype. Multi-user hosting is out of scope until authentication and isolation are designed.
 - **stdio first:** simplest local MCP transport inside a Codespace. Remote MCP requires a separate authenticated transport and must not be exposed unauthenticated.
 - **No unrestricted shell tool:** command execution would grant far more authority than the requested mouse/browser feature and expands the attack surface significantly.
+## GitHub identity and Codespaces control plane (open feature PR)
+
+The feature branch adds a separate Cloudflare Worker control plane; the Node.js stdio MCP server is not imported into the Worker runtime.
+
+Implemented on the branch:
+- GitHub App user authorization using OAuth state and PKCE S256.
+- Per-transaction browser-binding cookies, short-lived one-time transactions, and callback validation.
+- D1 schema for MouseClick users, multiple linked GitHub accounts, OAuth transactions, and sessions.
+- AES-256-GCM encryption of access tokens, refresh tokens, and temporary PKCE verifiers.
+- Hashed opaque session tokens and host-scoped HttpOnly/Secure/SameSite=Lax cookies.
+- Account-scoped repository listing and Codespaces list/create/start/stop/delete routes.
+- Repository access is checked using the selected linked account before a Codespace is created.
+- Same-origin checks for mutating requests and explicit confirmation before deleting a Codespace.
+
+Not yet complete: token refresh/revocation, account unlinking, rate limits, audit logs, idempotency, comprehensive cross-tenant integration tests, deployment configuration, dashboard UI, authenticated viewer, and remote MCP authentication. The PR is not deployed or production-ready. Details: [GitHub authentication and Codespaces integration](github-auth-codespaces.md).

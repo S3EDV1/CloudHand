@@ -4,7 +4,7 @@
 
 MouseClick is an experimental, self-hostable computer environment exposed to AI assistants through the Model Context Protocol (MCP). The long-term goal is a separate Linux cloud desktop with a real browser, screen visibility, mouse, keyboard, and persistent workspace. It does **not** control your personal computer.
 
-> **Status: early prototype.** Browser automation and basic virtual-desktop mouse/keyboard tools are implemented. The Codespaces desktop preview is experimental; durable persistence, production-grade isolation, action confirmations, and hardened remote deployment are not complete yet.
+> **Status: early prototype.** Browser automation and desktop controls are implemented. The open feature PR adds a separate Cloudflare Worker with GitHub App login, D1 sessions, encrypted linked-account tokens, and account-scoped Codespaces APIs. It is not deployed or production-ready; dashboard, remote MCP, token lifecycle, rate limits, audit events, and full cross-tenant testing remain incomplete.
 
 ## Non-negotiable constraints
 
@@ -114,3 +114,19 @@ Read [SECURITY.md](SECURITY.md) before exposing any service publicly. Never put 
 ## License
 
 No license has been selected yet. Until one is added, the repository is public but reuse is not automatically granted.
+
+
+## GitHub authentication and Codespaces integration (open feature PR)
+
+The branch adds a separate Cloudflare Worker control plane under `worker/`:
+
+- GitHub App user authorization with PKCE S256, single-use OAuth transactions, and browser-binding cookies.
+- GitHub-only MouseClick sign-in and multiple linked GitHub identities per MouseClick user.
+- D1-backed users, GitHub accounts, OAuth transactions, and sessions.
+- AES-256-GCM encryption for GitHub access/refresh tokens and temporary PKCE verifiers.
+- HttpOnly, Secure, SameSite=Lax session cookies; token values are never returned to the browser.
+- Account-scoped repository listing and Codespaces list/create/start/stop/delete API routes. Create verifies repository access with the selected account; deletion requires explicit confirmation.
+
+See [worker/README.md](worker/README.md), [the D1 migration](worker/migrations/0001_auth.sql), and [the implementation notes](docs/github-auth-codespaces.md).
+
+The branch is not deployed. It requires a configured GitHub App, D1 database, Worker secrets, and exact callback URL. Token refresh/revocation, unlinking, rate limiting, audit events, full cross-tenant integration tests, the dashboard, and authenticated remote MCP remain follow-up work.
