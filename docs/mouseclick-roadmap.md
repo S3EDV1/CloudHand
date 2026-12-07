@@ -4,7 +4,7 @@
 
 ## Product decisions
 
-- Product and intended repository name: MouseClick. The repository rename is a separate, externally visible action and is not performed by this roadmap change.
+- Product and repository name: MouseClick. The GitHub repository rename has been completed and verified.
 - Authentication provider: GitHub only. No Google sign-in, email/password login, or additional identity provider.
 - GitHub is also the source of repository and Codespaces authorization. Authentication and resource permissions must remain separate concepts in the implementation.
 - Multiple GitHub accounts may be linked explicitly by the same MouseClick user. Each account connection must be independently identifiable, revocable, and scoped.
@@ -37,7 +37,7 @@ A passing prototype CI run is not evidence that the public multi-user product is
 - Record the current prototype boundary and the non-negotiable product decisions.
 - Keep work on feature branches and use pull requests for review.
 - Establish a clear roadmap, security gates, and dashboard requirements.
-- Do not rename the public repository without a separate explicit approval.
+- Repository rename completed: `S3EDV1/MouseClick`. Keep documentation, package metadata, MCP metadata, and developer-container labels aligned with MouseClick.
 
 ### Stage 1 — Prototype hardening
 
