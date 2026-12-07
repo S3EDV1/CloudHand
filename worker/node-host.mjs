@@ -60,13 +60,14 @@ async function readRequestBody(request) {
 function incomingHeaders(request) {
   const headers = new Headers();
   for (const [name, value] of Object.entries(request.headers)) {
-    if (value === undefined || ["host", "connection", "content-length", "transfer-encoding"].includes(name.toLowerCase())) continue;
+    if (value === undefined || ["host", "connection", "content-length", "transfer-encoding", "cf-connecting-ip"].includes(name.toLowerCase())) continue;
     if (Array.isArray(value)) {
       for (const item of value) headers.append(name, item);
     } else {
       headers.set(name, value);
     }
   }
+  headers.set("CF-Connecting-IP", request.socket.remoteAddress ?? "unknown");
   return headers;
 }
 
