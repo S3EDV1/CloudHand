@@ -4,6 +4,8 @@ import { OperationQueue } from "../shared/operation-queue.js";
 
 export interface WorkspaceRuntimeIdentity {
   workspaceId: string;
+  /** Present for authenticated runtimes; keeps different users isolated even if IDs collide. */
+  userId?: string;
 }
 
 export interface WorkspaceRuntimeOptions extends WorkspaceRuntimeIdentity {
@@ -100,11 +102,16 @@ export class WorkspaceRuntimeRegistry {
   private normalizeIdentity(identity: WorkspaceRuntimeIdentity): WorkspaceRuntimeIdentity {
     const workspaceId = identity.workspaceId.trim();
     if (!workspaceId || workspaceId.length > 256) throw new Error("Workspace runtime requires a valid workspaceId.");
-    return { workspaceId };
+    const userId = identity.userId?.trim();
+    if (identity.userId !== undefined && (!userId || userId.length > 256 || userId !== identity.userId)) {
+      throw new Error("Workspace runtime requires a valid userId when user-scoped.");
+    }
+    return userId ? { userId, workspaceId } : { workspaceId };
   }
 
   private key(identity: WorkspaceRuntimeIdentity): string {
-    return this.normalizeIdentity(identity).workspaceId;
+    const normalized = this.normalizeIdentity(identity);
+    return JSON.stringify([normalized.userId ?? "local", normalized.workspaceId]);
   }
 
   get activeCount(): number {
@@ -128,7 +135,8 @@ export class WorkspaceRuntimeRegistry {
     }
 
     const runtime = this.createRuntime(runtimeIdentity);
-    if (runtime.identity.workspaceId !== runtimeIdentity.workspaceId) {
+    if (runtime.identity.workspaceId !== runtimeIdentity.workspaceId ||
+        runtime.identity.userId !== runtimeIdentity.userId) {
       void runtime.close().catch(() => undefined);
       throw new Error("Workspace runtime factory returned a mismatched identity.");
     }
