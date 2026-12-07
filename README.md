@@ -114,3 +114,7 @@ Read [SECURITY.md](SECURITY.md) before exposing any service publicly. Never put 
 ## License
 
 No license has been selected yet. Until one is added, the repository is public but reuse is not automatically granted.
+
+## GitHub authentication and Codespaces integration status
+
+The current feature branch adds tested GitHub App OAuth/PKCE helpers and a user-token-scoped Codespaces API client. These are integration primitives only: there is not yet a hosted OAuth callback, session store, encrypted token vault, linked-account database, remote MCP gateway, or production dashboard. See [docs/github-auth-codespaces.md](docs/github-auth-codespaces.md) for the exact boundary and next steps.
