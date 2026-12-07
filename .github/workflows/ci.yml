@@ -58,7 +58,7 @@ jobs:
           ).fetchone()
           assert consumed == ('consent-handle',)
           assert db.execute("SELECT 1 FROM oauth_consent_bindings WHERE handle = 'consent-handle'").fetchone() is None
-print('D1 schema and foreign-key constraints are valid')
+          print('D1 schema and foreign-key constraints are valid')
           PY
       - name: Run unit and desktop integration tests
         run: xvfb-run -a npm test
