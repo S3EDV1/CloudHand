@@ -239,6 +239,125 @@ async function finishOAuth(request: Request, env: Env): Promise<Response> {
     .bind(await sha256(session), userId, sessionExpires, nowIso).run();
   return redirect(appUrl(env, "/dashboard"), [sessionCookie(session, SESSION_TTL_SECONDS), clearOAuthCookie]);
 }
+
+interface StoredAccountToken { access_token_ciphertext: string; }
+async function selectedAccountToken(request: Request, env: Env, accountId: string): Promise<{ token: string } | Response> {
+  const userId = await currentUser(request, env);
+  if (!userId) return json({ error: "Authentication required." }, 401);
+  if (!/^[A-Za-z0-9_-]{12,64}$/.test(accountId)) return json({ error: "Invalid GitHub account ID." }, 400);
+  const account = await env.DB.prepare(
+    "SELECT access_token_ciphertext FROM github_accounts WHERE id = ? AND user_id = ?",
+  ).bind(accountId, userId).first<StoredAccountToken>();
+  if (!account) return json({ error: "GitHub account not found for this user." }, 404);
+  return { token: await decryptSecret(account.access_token_ciphertext, env.TOKEN_ENCRYPTION_KEY) };
+}
+async function githubApi(token: string, path: string, method = "GET", body?: unknown): Promise<{ response: Response; payload: unknown }> {
+  const response = await fetch(`https://api.github.com${path}`, {
+    method,
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${token}`,
+      "X-GitHub-Api-Version": GITHUB_API_VERSION,
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const payload = response.status === 204 ? null : await response.json().catch(() => null);
+  return { response, payload };
+}
+function githubFailure(status: number, payload: unknown): Response {
+  const message = payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string"
+    ? payload.message : "GitHub API request failed.";
+  return json({ error: message }, status);
+}
+function hasSameOrigin(request: Request, env: Env): boolean {
+  const origin = request.headers.get("Origin");
+  if (!origin) return false;
+  try { return new URL(origin).origin === new URL(env.APP_BASE_URL).origin; } catch { return false; }
+}
+async function listAccountRepositories(request: Request, env: Env, accountId: string): Promise<Response> {
+  const selected = await selectedAccountToken(request, env, accountId);
+  if (selected instanceof Response) return selected;
+  const result = await githubApi(selected.token, "/user/repos?per_page=100&sort=updated");
+  if (!result.response.ok) return githubFailure(result.response.status, result.payload);
+  if (!Array.isArray(result.payload)) return json({ error: "GitHub returned an invalid repository list." }, 502);
+  const repositories = result.payload.map((item) => {
+    const repo = item as Record<string, unknown>;
+    return {
+      id: repo.id, name: repo.name, full_name: repo.full_name, private: repo.private,
+      html_url: repo.html_url, default_branch: repo.default_branch,
+    };
+  });
+  return json({ repositories });
+}
+async function listAccountCodespaces(request: Request, env: Env, accountId: string): Promise<Response> {
+  const selected = await selectedAccountToken(request, env, accountId);
+  if (selected instanceof Response) return selected;
+  const pageText = new URL(request.url).searchParams.get("page") ?? "1";
+  const page = Number(pageText);
+  if (!Number.isInteger(page) || page < 1 || page > 1000) return json({ error: "page must be an integer between 1 and 1000." }, 400);
+  const result = await githubApi(selected.token, `/user/codespaces?per_page=100&page=${page}`);
+  if (!result.response.ok) return githubFailure(result.response.status, result.payload);
+  if (!result.payload || typeof result.payload !== "object" || !Array.isArray((result.payload as { codespaces?: unknown }).codespaces)) {
+    return json({ error: "GitHub returned an invalid Codespaces list." }, 502);
+  }
+  return json(result.payload);
+}
+async function createAccountCodespace(request: Request, env: Env, accountId: string): Promise<Response> {
+  if (!hasSameOrigin(request, env)) return json({ error: "Invalid request origin." }, 403);
+  if (!request.headers.get("Content-Type")?.toLowerCase().startsWith("application/json")) {
+    return json({ error: "Content-Type must be application/json." }, 415);
+  }
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).byteLength > 8192) return json({ error: "Request body is too large." }, 413);
+  let body: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Invalid JSON object.");
+    body = parsed as Record<string, unknown>;
+  } catch { return json({ error: "Invalid JSON body." }, 400); }
+  const allowed = new Set(["repositoryId", "ref", "machine", "displayName", "idleTimeoutMinutes"]);
+  if (Object.keys(body).some((key) => !allowed.has(key))) return json({ error: "Unknown create option." }, 400);
+  const repositoryId = body.repositoryId;
+  if (!Number.isSafeInteger(repositoryId) || Number(repositoryId) <= 0) return json({ error: "repositoryId must be a positive safe integer." }, 400);
+  if (body.ref !== undefined && (typeof body.ref !== "string" || !body.ref.trim() || body.ref.length > 255)) return json({ error: "ref must be a non-empty string up to 255 characters." }, 400);
+  if (body.machine !== undefined && (typeof body.machine !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(body.machine))) return json({ error: "Invalid machine name." }, 400);
+  if (body.displayName !== undefined && (typeof body.displayName !== "string" || !body.displayName.trim() || body.displayName.length > 64)) return json({ error: "Invalid displayName." }, 400);
+  if (body.idleTimeoutMinutes !== undefined && (!Number.isInteger(body.idleTimeoutMinutes) || Number(body.idleTimeoutMinutes) < 5 || Number(body.idleTimeoutMinutes) > 240)) return json({ error: "idleTimeoutMinutes must be between 5 and 240." }, 400);
+
+  const selected = await selectedAccountToken(request, env, accountId);
+  if (selected instanceof Response) return selected;
+  const repoCheck = await githubApi(selected.token, `/repositories/${Number(repositoryId)}`);
+  if (!repoCheck.response.ok) return githubFailure(repoCheck.response.status, repoCheck.payload);
+  const createBody: Record<string, unknown> = { repository_id: Number(repositoryId) };
+  if (body.ref !== undefined) createBody.ref = body.ref;
+  if (body.machine !== undefined) createBody.machine = body.machine;
+  if (body.displayName !== undefined) createBody.display_name = body.displayName;
+  if (body.idleTimeoutMinutes !== undefined) createBody.idle_timeout_minutes = body.idleTimeoutMinutes;
+  const result = await githubApi(selected.token, "/user/codespaces", "POST", createBody);
+  if (!result.response.ok) return githubFailure(result.response.status, result.payload);
+  return json({ codespace: result.payload, accepted: true }, result.response.status);
+}
+async function changeCodespaceState(request: Request, env: Env, accountId: string, name: string, action: "start" | "stop" | "delete"): Promise<Response> {
+  if (!hasSameOrigin(request, env)) return json({ error: "Invalid request origin." }, 403);
+  if (!/^[A-Za-z0-9-]{1,64}$/.test(name)) return json({ error: "Invalid Codespace name." }, 400);
+  const selected = await selectedAccountToken(request, env, accountId);
+  if (selected instanceof Response) return selected;
+  if (action === "delete") {
+    if (!request.headers.get("Content-Type")?.toLowerCase().startsWith("application/json")) return json({ error: "Explicit JSON confirmation is required." }, 415);
+    let confirmation: unknown;
+    try { confirmation = await request.json(); } catch { return json({ error: "Invalid confirmation body." }, 400); }
+    if (!confirmation || typeof confirmation !== "object" || (confirmation as { confirm?: unknown }).confirm !== true) {
+      return json({ error: "Set confirm=true to permanently delete this Codespace." }, 400);
+    }
+  }
+  const path = `/user/codespaces/${encodeURIComponent(name)}${action === "delete" ? "" : `/${action}`}`;
+  const result = await githubApi(selected.token, path, action === "delete" ? "DELETE" : "POST");
+  if (!result.response.ok) return githubFailure(result.response.status, result.payload);
+  if (action === "delete") return json({ accepted: true, name }, result.response.status === 204 ? 200 : result.response.status);
+  return json({ accepted: true, codespace: result.payload }, result.response.status);
+}
+
 async function me(request: Request, env: Env): Promise<Response> {
   const userId = await currentUser(request, env);
   if (!userId) return json({ error: "Authentication required." }, 401);
@@ -260,6 +379,14 @@ export default {
       if (request.method === "GET" && url.pathname === "/auth/github/start") return await beginOAuth(request, env);
       if (request.method === "GET" && url.pathname === "/auth/github/callback") return await finishOAuth(request, env);
       if (request.method === "GET" && url.pathname === "/api/me") return await me(request, env);
+      const reposMatch = url.pathname.match(/^\/api\/github\/accounts\/([A-Za-z0-9_-]{12,64})\/repositories$/);
+      if (request.method === "GET" && reposMatch) return await listAccountRepositories(request, env, reposMatch[1]!);
+      const spacesMatch = url.pathname.match(/^\/api\/github\/accounts\/([A-Za-z0-9_-]{12,64})\/codespaces$/);
+      if (request.method === "GET" && spacesMatch) return await listAccountCodespaces(request, env, spacesMatch[1]!);
+      if (request.method === "POST" && spacesMatch) return await createAccountCodespace(request, env, spacesMatch[1]!);
+      const spaceAction = url.pathname.match(/^\/api\/github\/accounts\/([A-Za-z0-9_-]{12,64})\/codespaces\/([A-Za-z0-9-]{1,64})(?:\/(start|stop))?$/);
+      if (spaceAction && request.method === "DELETE" && !spaceAction[3]) return await changeCodespaceState(request, env, spaceAction[1]!, spaceAction[2]!, "delete");
+      if (spaceAction && request.method === "POST" && (spaceAction[3] === "start" || spaceAction[3] === "stop")) return await changeCodespaceState(request, env, spaceAction[1]!, spaceAction[2]!, spaceAction[3]);
       if (request.method === "POST" && url.pathname === "/auth/logout") return await logout(request, env);
       if (url.pathname.startsWith("/auth/") || url.pathname.startsWith("/api/")) return json({ error: "Not found." }, 404);
       return new Response("MouseClick control plane", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
