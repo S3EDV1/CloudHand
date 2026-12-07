@@ -42,11 +42,11 @@ MouseClick MCP server
 - The browser can run headed on the virtual display with `CLOUDHAND_HEADLESS=false`.
 - This is a development preview, not a production desktop gateway. Authentication, per-user isolation, and remote viewer lifecycle management remain unimplemented.
 
-### Phase 2 — Desktop control (initial tools implemented)
+### Phase 2 — Desktop control and visual observation (prototype tools implemented)
 
-- Implemented tools for pointer movement, left/middle/right click, bounded scrolling, text input, key presses, screen dimensions, and full desktop screenshots.
+- Implemented tools for pointer movement, left/middle/right click, bounded scrolling, text input, key presses, screen dimensions, and full desktop screenshots.\n- Added `desktop_observe`: returns a real desktop PNG and can optionally request a visual description from Gemini when cloud vision is explicitly enabled.\n- The Gemini integration uses the free-tier-listed `gemini-3.1-flash-lite` model, a 5 MiB image cap, a 30-second request timeout, and a 512-token output cap. It does not provide guaranteed free/unlimited quota.\n- Cloud image upload is disabled by default and requires both `GEMINI_API_KEY` and `MOUSECLICK_ENABLE_CLOUD_VISION=true`.\n- The noVNC preview remains a private Codespaces port, not a production authenticated dashboard viewer.
 - Uses fixed executable names and argument arrays; there is no shell interpolation or unrestricted shell-execution MCP tool.
-- Still required: explicit confirmation hooks for destructive or externally consequential actions, rate limits, and a global stop mechanism.
+- Still required: a persistent evidence timeline, automated before/after action orchestration, authenticated dashboard viewer, explicit confirmation hooks for destructive or externally consequential actions, rate limits, and a global stop mechanism.
 
 ### Phase 3 — Persistence and recovery
 
