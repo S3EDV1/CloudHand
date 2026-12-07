@@ -44,7 +44,7 @@ The server applies all numbered SQL migrations on startup, enables SQLite foreig
 - Persistent fixed-window rate limits apply to authenticated GitHub account reads (120/minute), Codespaces creation (5/minute), Codespaces state changes (10/minute), and account unlink attempts (5/minute).
 - Successful Codespaces mutations and account unlinking write audit events without recording tokens or request bodies.
 - `GET /api/activity` returns the latest 50 audit events for the authenticated user only.
-- `GET /api/sessions` lists active sessions without exposing token hashes; `POST /api/sessions/revoke-others` revokes other sessions while preserving the current session and requires a same-origin request.
+- `GET /api/sessions` lists up to 50 active sessions with the current session first and without exposing token hashes; `POST /api/sessions/revoke-others` revokes other sessions while preserving the current session and requires a same-origin request.
 
 ## Remaining security and production gates
 
