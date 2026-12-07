@@ -115,6 +115,9 @@ async function currentUser(request: Request, env: Env): Promise<string | null> {
   return row?.user_id ?? null;
 }
 async function beginOAuth(request: Request, env: Env): Promise<Response> {
+  const clientIp = request.headers.get("CF-Connecting-IP")?.trim() || "unknown";
+  const rateLimit = await enforceRateLimit(env, "oauth-start:" + await sha256(clientIp), 30);
+  if (rateLimit) return rateLimit;
   const url = new URL(request.url);
   const mode = url.searchParams.get("mode") === "link" ? "link" : "login";
   const userId = mode === "link" ? await currentUser(request, env) : null;
@@ -168,6 +171,9 @@ async function githubProfile(token: string): Promise<GitHubProfile> {
   return profile as GitHubProfile;
 }
 async function finishOAuth(request: Request, env: Env): Promise<Response> {
+  const clientIp = request.headers.get("CF-Connecting-IP")?.trim() || "unknown";
+  const rateLimit = await enforceRateLimit(env, "oauth-callback:" + await sha256(clientIp), 60);
+  if (rateLimit) return rateLimit;
   const url = new URL(request.url);
   const state = url.searchParams.get("state") ?? "";
   const code = url.searchParams.get("code") ?? "";
