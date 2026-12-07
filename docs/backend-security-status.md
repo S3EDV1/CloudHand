@@ -10,6 +10,7 @@ This document records the controls implemented in the backend-hardening branch a
 - Account unlinking requires an authenticated same-origin request and asks GitHub to delete the app authorization grant before deleting the local account record.
 - Mutating Codespaces and unlink requests require a matching Origin. Codespaces creation validates JSON content type, body size, allowed fields, repository ID, ref, machine name, display name, and idle timeout.
 - Persistent fixed-window limits are applied per linked account: 120 GitHub read/API requests per minute, 5 Codespaces creations per minute, 10 Codespaces state changes per minute, and 5 account unlink attempts per minute.
+- Unauthenticated OAuth start/callback routes use hashed source-IP limits of 30/minute and 60/minute respectively. Cloudflare supplies the edge IP; the Node host derives it from the immediate socket peer.
 - Successful Codespaces create/start/stop/delete and account-unlink actions write audit events without storing access tokens or request bodies.
 - SQLite self-hosting applies all numbered SQL migrations in order. CI validates all migration files.
 - Authenticated users can list their active sessions without exposing token hashes and revoke other sessions while preserving the current session; the mutation requires a matching Origin.
