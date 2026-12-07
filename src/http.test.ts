@@ -202,7 +202,7 @@ test("Node HTTP adapter lists real MouseClick tools over authenticated MCP", { t
     });
     const address = app.server.address();
     assert.ok(address && typeof address === "object");
-    const payload = JSON.stringify({
+    const requestBody = JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
       method: "tools/list",
@@ -237,11 +237,11 @@ test("Node HTTP adapter lists real MouseClick tools over authenticated MCP", { t
         incoming.on("end", () => resolve({ statusCode: incoming.statusCode ?? 0, body }));
       });
       request.once("error", reject);
-      request.end(payload);
+      request.end(requestBody);
     });
     assert.equal(response.statusCode, 200);
-    const payload = JSON.parse(response.body);
-    assert.ok(payload.result.tools.some((tool) => tool.name === "desktop_observe"));
+    const resultPayload = JSON.parse(response.body);
+    assert.ok(resultPayload.result.tools.some((tool) => tool.name === "desktop_observe"));
   } finally {
     if (app) await app.close();
     for (const name of names) {
