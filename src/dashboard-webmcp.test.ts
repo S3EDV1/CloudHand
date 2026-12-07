@@ -11,7 +11,7 @@ type TestTool = {
 
 const source = readFileSync(resolve(process.cwd(), "dashboard/webmcp.js"), "utf8");
 
-function createHarness(supported = true, supportsWaitForToolsUntil = false) {
+function createHarness(supported = true, supportsWaitForToolsUntil = false, legacyNavigatorApi = false) {
   const registered = new Map<string, TestTool>();
   const readinessPromises: Promise<unknown>[] = [];
   const warnings: unknown[][] = [];
@@ -33,7 +33,8 @@ function createHarness(supported = true, supportsWaitForToolsUntil = false) {
   const window = {} as { MouseClickWebMCP: { sync: (snapshot: { mode: string; userId?: string; accounts: unknown[]; workspaces: unknown[]; validateSession?: (expectedUserId: string) => Promise<boolean> }) => void } };
   runInNewContext(source, {
     window,
-    document: { modelContext },
+    document: { modelContext: legacyNavigatorApi ? undefined : modelContext },
+    navigator: { modelContext: legacyNavigatorApi ? modelContext : undefined },
     AbortController,
     console: { warn: (...args: unknown[]) => warnings.push(args) },
   });
@@ -104,6 +105,18 @@ test("dashboard signals pending tool registrations when waitForToolsUntil is sup
 
   assert.equal(harness.readinessPromises.length, 1);
   await Promise.all(harness.readinessPromises);
+  assert.equal(harness.registered.size, 3);
+});
+
+test("dashboard WebMCP supports the legacy navigator API when document.modelContext is unavailable", () => {
+  const harness = createHarness(true, false, true);
+  harness.sync({
+    mode: "live",
+    userId: "user-1",
+    validateSession: async () => true,
+    accounts: [],
+    workspaces: [],
+  });
   assert.equal(harness.registered.size, 3);
 });
 
