@@ -33,6 +33,7 @@ RUN apt-get update \
       novnc \
       scrot \
       websockify \
+      xauth \
       xdotool \
       x11vnc \
       xdg-utils \
