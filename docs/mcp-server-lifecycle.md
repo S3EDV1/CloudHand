@@ -25,7 +25,7 @@ Until these exist and are tested together, the HTTP preview must remain private 
 
 ## Codespace lifecycle control plane
 
-The dashboard already calls account-scoped Worker routes to list, start, and stop Codespaces. The Worker uses the selected linked GitHub account and checks MouseClick session ownership before calling GitHub. The new-workspace form defaults to a 10-minute idle timeout; GitHub itself stops an inactive Codespace after that configured timeout.
+The dashboard already calls account-scoped Worker routes to list, start, and stop Codespaces. The Worker uses the selected linked GitHub account and checks MouseClick session ownership before calling GitHub. The new-workspace form keeps GitHub’s 30-minute default idle timeout until MouseClick verifies that remote desktop and MCP-driven activity resets the timer. Users can choose a shorter or longer timeout in the form.
 
 The MCP runtime currently runs inside the workspace it controls. It must not be the only place that exposes `codespace_stop` and `codespace_start`: stopping that Codespace terminates its own MCP process and connection, so the same endpoint cannot reliably restart it. Lifecycle management must be exposed by a separate, always-available control-plane MCP endpoint that survives workspace shutdown. That endpoint may request the workspace runtime to stop, but must not depend on that runtime to start it again.
 
