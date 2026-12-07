@@ -215,6 +215,7 @@ test("remote MCP rate limit applies only after bearer authentication", { timeout
   const handler = await createAuthenticatedMcpHandler({
     ...options,
     maxRequestsPerMinute: 1,
+    now: () => 1_800_000_000_000,
     serverFactory: createTestServer,
   });
   try {
