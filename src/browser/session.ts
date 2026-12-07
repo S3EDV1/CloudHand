@@ -1,6 +1,7 @@
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { withOperationLock } from "../shared/operation-lock.js";
 import { validateBrowserUrl } from "../security/url-policy.js";
+import { discoverWebMcpToolsFromPage } from "./webmcp.js";
 
 let browser: Browser | undefined;
 let context: BrowserContext | undefined;
@@ -78,6 +79,13 @@ export async function readPageState(): Promise<{ url: string; title: string }> {
   return withOperationLock(async () => {
     const currentPage = await getPage();
     return { url: currentPage.url(), title: await currentPage.title() };
+  });
+}
+
+export async function discoverWebMcpTools() {
+  return withOperationLock(async () => {
+    const currentPage = await getPage();
+    return discoverWebMcpToolsFromPage(currentPage);
   });
 }
 
