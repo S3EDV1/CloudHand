@@ -73,7 +73,7 @@ Users must use their own linked GitHub accounts and stay within their own Codesp
 - Authenticated live desktop viewer, evidence timeline, and tested Codespaces desktop lifecycle.
 - Production deployment, operational monitoring, backup/restore, and recovery procedures.
 
-The dashboard UI exists in the open PR stack, but its Vercel preview is static and not connected to a live backend. The same-origin API/auth proxy must be configured before it can manage real GitHub resources.
+The portable Node host serves the dashboard and authenticated API routes from the same origin. The separate Vercel preview is static and not connected to a live backend. Live GitHub App configuration and end-to-end OAuth/Codespaces verification are still required before real account management.
 
 Do not expose the Worker or Node host as a public beta until the above controls are implemented and reviewed.
 
