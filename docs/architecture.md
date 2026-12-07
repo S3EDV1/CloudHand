@@ -113,7 +113,7 @@ Implemented in the open PR stack:
 - Same-origin checks for mutating browser requests, per-user API rate limits, and audit events for Codespaces mutations and account unlink.
 - A portable Node.js control-plane host backed by SQLite, applying numbered migrations and enforcing restrictive database file permissions.
 - Tenant-scoped active-session listing, revocation of other sessions while preserving the current session, and a latest-50 audit-history API.
-- A responsive dashboard preview with Arabic, English, Chinese, Dutch, and Japanese UI. The current Vercel preview is static and is not connected to a live backend; production use requires the documented same-origin API/auth proxy.
+- A responsive dashboard with Arabic, English, Chinese, Dutch, and Japanese UI. The portable Node host serves it at `/` alongside same-origin API/auth routes; the separate Vercel preview is static and not connected to a live backend. A separately hosted dashboard needs a same-origin API/auth proxy.
 
 Still required before production:
 - Live GitHub OAuth, refresh-token rotation, token revocation, and Codespaces lifecycle tests against a configured GitHub App.
