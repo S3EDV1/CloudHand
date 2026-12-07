@@ -128,7 +128,6 @@ async function beginOAuth(request: Request, env: Env): Promise<Response> {
   const browserBinding = randomToken(32);
   const pkce = await createWorkerPkce();
   const id = randomToken(18);
-  const now = Math.floor(Date.now() / 1000);
   const verifierCiphertext = await encryptSecret(pkce.verifier, env.TOKEN_ENCRYPTION_KEY);
   await env.DB.prepare(
     "INSERT INTO oauth_transactions (id, state_hash, browser_binding_hash, verifier_ciphertext, mode, user_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
