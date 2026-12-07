@@ -1,0 +1,33 @@
+# Backend security status
+
+This document records the controls implemented in the backend-hardening branch and the remaining verification work. It is not a claim that the service is production-ready.
+
+## Implemented in this branch
+
+- GitHub App web authorization uses PKCE S256, single-use state, a browser-binding cookie, and a short-lived OAuth transaction.
+- GitHub user access and refresh tokens are encrypted with AES-256-GCM before storage. MouseClick session tokens are stored as SHA-256 hashes.
+- New GitHub authorization requests ask for `offline_access`. Expired user access tokens are refreshed before GitHub API requests; rotated credentials are encrypted and persisted with a compare-and-swap update.
+- Account unlinking requires an authenticated same-origin request and asks GitHub to delete the app authorization grant before deleting the local account record.
+- Mutating Codespaces and unlink requests require a matching Origin. Codespaces creation validates JSON content type, body size, allowed fields, repository ID, ref, machine name, display name, and idle timeout.
+- Persistent fixed-window limits are applied per linked account: 120 GitHub read/API requests per minute, 5 Codespaces creations per minute, 10 Codespaces state changes per minute, and 5 account unlink attempts per minute.
+- Successful Codespaces create/start/stop/delete and account-unlink actions write audit events without storing access tokens or request bodies.
+- SQLite self-hosting applies all numbered SQL migrations in order. CI validates all migration files.
+
+## Limits and remaining work
+
+- The limits above are per user/account action key, not IP-based protection for unauthenticated OAuth start/callback traffic. A deployment-level edge/proxy limit is still required for public exposure.
+- Rate-limit buckets and audit events currently have no scheduled retention cleanup. Add a bounded cleanup/retention policy before long-term production use.
+- Audit events are written but no user-facing audit-history endpoint or dashboard view exists yet.
+- There is no GitHub App authorization-revocation webhook handler yet. A revoked token is expected to fail at GitHub and may require the user to reconnect.
+- Session management currently supports logout of the current session; listing/revoking all sessions and stronger session-management UX remain open.
+- Live GitHub OAuth, refresh-token rotation, grant revocation, and real Codespaces billing/lifecycle have not been tested against a configured GitHub App.
+- Multi-instance refresh-token rotation must be exercised against the actual D1/SQLite deployment topology. The conditional database update and reread handle a common concurrent-rotation race, but this branch has not yet passed a live concurrency test.
+
+## Required before production
+
+1. Run the full CI workflow on this branch and resolve every failure.
+2. Apply migration `0002_security_controls.sql` to any existing D1 database before deploying the updated Worker.
+3. Configure a GitHub App with expiring user tokens and verify the `offline_access` flow.
+4. Test account linking/unlinking with two real GitHub accounts and confirm tenant isolation.
+5. Add rate-limit retention, audit retention/access controls, and unauthenticated OAuth abuse protection.
+6. Complete security review and explicit approval before production deployment.
