@@ -2,7 +2,7 @@
 
 ## What is included in this implementation
 
-The separate Worker entrypoint is `worker/src/mcp-worker.ts`. It wraps the existing dashboard/control-plane Worker with Cloudflare's OAuth 2.1 provider and exposes a stateless MCP HTTP endpoint at `/mcp`.
+The separate Worker entrypoint is `worker/src/mcp-worker.ts`. It wraps the existing dashboard/control-plane Worker with Cloudflare's OAuth 2.1 provider and exposes a stateless MCP HTTP endpoint at `/mcp`. It must be routed on the **same HTTPS origin** as the dashboard, because the existing `__Host-` session cookie is host-only and cannot be shared with a different `workers.dev` or custom hostname.
 
 Pinned direct dependencies:
 - `agents@0.35.0`
@@ -36,7 +36,7 @@ Use `worker/wrangler.mcp.example.toml` as a separate Worker configuration. Befor
 
 1. A KV namespace bound as `OAUTH_KV` for OAuth clients, grants and tokens.
 2. The same existing D1 database ID used by the dashboard/control-plane Worker.
-3. `APP_BASE_URL`, `MCP_ISSUER_URL`, and `MCP_RESOURCE_URL`. The resource URL must be the exact public `/mcp` endpoint.
+3. `APP_BASE_URL`, `MCP_ISSUER_URL`, and `MCP_RESOURCE_URL` must share the same HTTPS origin. `APP_BASE_URL` and `MCP_ISSUER_URL` are the origin root; `MCP_RESOURCE_URL` is that origin plus `/mcp`. The Worker code rejects mismatched origins. Route `/mcp*`, `/authorize*`, `/oauth/*`, and `/.well-known/*` to the MCP Worker using the route examples in `worker/wrangler.mcp.example.toml`; keep `/auth/*`, `/api/*`, and dashboard assets on the existing control-plane Worker.
 4. Worker secrets `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `TOKEN_ENCRYPTION_KEY`. Secrets must be configured separately for this Worker; they are not inherited from another Worker.
 5. The GitHub App's Codespaces read permission and `Codespaces lifecycle admin: write` permission for start operations.
 
