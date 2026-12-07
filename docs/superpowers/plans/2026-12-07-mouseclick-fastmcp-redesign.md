@@ -41,7 +41,7 @@ Detailed design: `docs/superpowers/specs/2026-12-07-workspace-runtime-isolation.
 
 1. [x] Replace module-global browser variables with a `BrowserSession` owned by one workspace runtime.
 2. [x] Replace desktop operations/global locks with a workspace-scoped desktop adapter and shared per-workspace operation queue.
-3. [x] Make every MCP tool resolve a runtime from the current FastMCP request context when a resolver is configured; add a resolver that requires verified `mcp`, `userId`, and `workspaceId` claims.
+3. [x] Make every MCP tool resolve a runtime from the current FastMCP request context when a resolver is configured; add a resolver that requires verified `mcp`, `userId`, and `workspaceId` claims plus a current membership authorizer; authorized members share the same workspace runtime.
 4. [x] Add tests for independent browser sessions, desktop displays, queues, request-scoped runtime resolution, registry isolation, and atomic screenshot/size capture.
 5. [~] Add deterministic close on browser/runtime close and server shutdown; registry exposes workspace close. Membership revocation blocks only the revoked member and must not close a shared runtime. Wiring Codespaces stop and persistent-credential revocation remains for Phases 3–4.
 
