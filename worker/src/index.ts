@@ -534,7 +534,7 @@ async function listSessions(request: Request, env: Env): Promise<Response> {
   if (!rawToken) return json({ error: "Authentication required." }, 401);
   const currentTokenHash = await sha256(rawToken);
   const result = await env.DB.prepare(
-    "SELECT session_id, token_hash, created_at, expires_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY CASE WHEN token_hash = ? THEN 0 ELSE 1 END, created_at DESC LIMIT 50",
+    "SELECT identifiers.session_id, sessions.token_hash, sessions.created_at, sessions.expires_at FROM sessions JOIN session_identifiers AS identifiers ON identifiers.token_hash = sessions.token_hash WHERE sessions.user_id = ? AND sessions.expires_at > ? ORDER BY CASE WHEN sessions.token_hash = ? THEN 0 ELSE 1 END, sessions.created_at DESC LIMIT 50",
   ).bind(userId, Math.floor(Date.now() / 1000), currentTokenHash).run<{
     session_id: string; token_hash: string; created_at: string; expires_at: number;
   }>();
@@ -573,7 +573,7 @@ async function revokeSession(request: Request, env: Env, sessionId: string): Pro
   if (!rawToken) return json({ error: "Authentication required." }, 401);
   const currentTokenHash = await sha256(rawToken);
   const result = await env.DB.prepare(
-    "DELETE FROM sessions WHERE session_id = ? AND user_id = ? AND token_hash <> ?",
+    "DELETE FROM sessions WHERE token_hash = (SELECT token_hash FROM session_identifiers WHERE session_id = ?) AND user_id = ? AND token_hash <> ?",
   ).bind(sessionId, userId, currentTokenHash).run();
   if ((result.meta?.changes ?? 0) === 0) return json({ error: "Session not found." }, 404);
   await env.DB.prepare(
