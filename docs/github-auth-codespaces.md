@@ -1,61 +1,84 @@
 # GitHub App authentication and Codespaces integration
 
-## Scope of this stage
+## Scope
 
-This stage adds tested TypeScript integration primitives. It does not yet provide a deployed web callback, durable login sessions, encrypted token storage, linked-account database, or dashboard. Do not describe sign-in or Codespaces management as production-ready until those layers exist.
+The open feature PR adds a Cloudflare Worker control plane, D1 schema, GitHub-only login, multiple linked GitHub identities, encrypted token storage, repository discovery, and account-scoped Codespaces routes. It is still an un-deployed implementation branch, not a public multi-user service.
 
 ## GitHub App configuration
 
-Create one GitHub App for MouseClick and enable the user authorization (OAuth) flow. Configure an exact HTTPS callback URL for the eventual control-plane service. Keep the App Client ID and Client Secret in server-side secrets; never put them in browser code, Git, or logs.
+Create one GitHub App for MouseClick and enable the user authorization (OAuth) flow. Set the callback URL to the exact deployed Worker URL plus `/auth/github/callback`. Keep the Client ID in Worker configuration and Client Secret in Worker secrets. Never put the secret in browser code, Git, or logs.
 
-The user authorization flow implemented by `src/github/oauth.ts` is:
+The Worker routes are:
 
-1. Generate a cryptographically random `state` and a PKCE verifier/challenge pair.
-2. Persist `state` and the verifier in a short-lived, server-side, single-use login transaction bound to the initiating browser session.
-3. Redirect to the GitHub App authorization URL using `code_challenge_method=S256`.
-4. On callback, compare the returned state with the stored state using `verifyOAuthState`. Reject missing, mismatched, expired, or already-consumed transactions.
-5. Exchange the one-time authorization code server-side with the matching PKCE verifier.
-6. Fetch the authenticated GitHub profile using the resulting user access token.
-7. Create or link the MouseClick identity only after the callback transaction succeeds.
+- `GET /auth/github/start`: start a MouseClick login.
+- `GET /auth/github/start?mode=link`: start linking another GitHub identity; requires a current MouseClick session.
+- `GET /auth/github/callback`: validate state and browser binding, consume the transaction once, exchange the code server-side, verify the GitHub profile, then create/login or link the account.
+- `GET /api/me`: return the internal MouseClick user ID and safe linked-account metadata.
+- `POST /auth/logout`: revoke the current server-side session.
+- `GET /api/github/accounts/{accountId}/repositories`: list repositories visible to that selected linked account.
+- `GET /api/github/accounts/{accountId}/codespaces`: list that account's Codespaces. Optional `page` is bounded.
+- `POST /api/github/accounts/{accountId}/codespaces`: create a Codespace after validating the repository ID and confirming that the same GitHub account can access it.
+- `POST /api/github/accounts/{accountId}/codespaces/{name}/start` and `/stop`: request lifecycle changes.
+- `DELETE /api/github/accounts/{accountId}/codespaces/{name}`: delete only after the caller sends JSON `{"confirm":true}`.
 
-The current library exposes steps 1, 3, 5, and 6 as reusable functions. The HTTP routes and transaction store are deliberately not faked inside the stdio MCP process.
+All account-token lookups include both the account ID and authenticated MouseClick user ID. A caller cannot choose another user's token by supplying a GitHub username or arbitrary account ID. The selected account is never silently changed.
 
-## Token and account storage requirements
+## D1 and encryption
 
-Before public use, implement a Cloudflare control plane with D1 metadata and a dedicated encryption design for GitHub user access and refresh tokens. Store tokens encrypted at rest using a key held only as a deployment secret, use authenticated encryption with key versioning, and never return tokens to the browser. Store token expiry and refresh metadata where provided by GitHub. Refresh tokens server-side and handle revocation/expiry. A user may link multiple GitHub identities; each connection must have a stable internal ID and unique GitHub user ID, and must be independently revocable.
+Apply `worker/migrations/0001_auth.sql` before using the Worker. It creates:
 
-Every database query must be scoped by the authenticated MouseClick user ID. Never select a GitHub token by username alone. Never reuse one user's token for another user.
+- `users`: internal MouseClick identities.
+- `github_accounts`: multiple GitHub identities per MouseClick user, unique by GitHub user ID.
+- `oauth_transactions`: short-lived one-time state, browser-binding hash, and encrypted PKCE verifier.
+- `sessions`: hashed opaque session tokens with expiry.
 
-## Codespaces API
+GitHub access/refresh tokens and PKCE verifiers use AES-256-GCM with a fresh 96-bit IV. The 32-byte encryption key is a Worker secret named `TOKEN_ENCRYPTION_KEY`, encoded as base64url. Never commit a real key. Losing the key makes stored tokens unrecoverable; rotation requires an explicit re-encryption migration.
 
-The client in `src/github/codespaces.ts` accepts the selected linked account's user access token per call. It supports listing, creating, getting, starting, stopping, and deleting Codespaces. It does not persist tokens or claim ownership based on client-supplied IDs.
+Session cookies are Secure, HttpOnly, SameSite=Lax and host-scoped. OAuth callbacks must arrive with the per-transaction browser-binding cookie and matching state. Link callbacks also require the same MouseClick session that initiated linking. OAuth transactions expire after 10 minutes and are consumed once.
 
-GitHub App permissions should be configured minimally:
-- Repository **Codespaces: read** for listing and inspecting the user's Codespaces.
-- Repository **Codespaces: write** for creating and deleting Codespaces.
-- Repository **Codespaces lifecycle admin: write** for starting and stopping Codespaces.
+## Worker configuration
 
-The create operation requires a repository ID that the selected GitHub account can access. The backend must verify repository ownership/access using that same account before presenting or accepting the create action. Do not silently select a different linked account.
+Start from `worker/wrangler.example.toml`, replace the D1 database ID and canonical app domain, then configure Worker secrets:
 
-A create request can return `201` or `202`; treat both as accepted/queued states and poll GitHub for authoritative lifecycle status. Never mark a workspace ready based only on the create response.
+- `GITHUB_CLIENT_SECRET`
+- `TOKEN_ENCRYPTION_KEY`
 
-## Required next implementation
+Set `GITHUB_CLIENT_ID` as a Worker variable or secret. Apply the D1 migration before enabling the Worker route. The example config is a template only; no deployment has been performed.
 
-1. Cloudflare Worker control plane and exact OAuth start/callback routes.
-2. D1 schema and migrations for users, GitHub identities, OAuth transactions, workspaces, and sessions.
-3. Server-side token encryption, expiry/refresh, revocation, and per-user authorization.
-4. Repository listing and permission checks per linked GitHub identity.
-5. Codespaces lifecycle routes with idempotency, rate limits, audit events, and authoritative status refresh.
-6. Integration tests for CSRF/state replay, account-linking collisions, token isolation, expired/revoked tokens, GitHub 401/403/404/202 responses, and cross-tenant access denial.
+## GitHub permissions and Codespaces
 
-## Local verification
+Configure the GitHub App with the least repository permissions needed for the API operations:
 
-Run:
+- Codespaces read for listing and inspecting.
+- Codespaces write for creating and deleting.
+- Codespaces lifecycle admin write for starting and stopping.
+
+The create route verifies the repository with the same selected account before submitting the Codespaces create request. GitHub may return `201` or `202`; the result is reported as accepted, not as ready. A future dashboard must poll the authoritative Codespaces state.
+
+Users must use their own linked GitHub accounts and stay within their own Codespaces quota. MouseClick must not rotate accounts to bypass usage limits.
+
+## Not yet implemented
+
+- Refresh-token rotation, expiry recovery, and revocation.
+- Unlink-account route with safe last-login handling.
+- Rate limits, audit events, idempotency, and abuse controls.
+- Full integration tests for OAuth replay, account collisions, session isolation, and cross-tenant access.
+- Codespaces status polling and persistent workspace records.
+- Dashboard, authenticated live viewer, and remote MCP gateway.
+- Production deployment and manual browser-based OAuth test.
+
+Do not expose the Worker as a public beta until the above controls are implemented and reviewed.
+
+## Validation
+
+CI runs:
 
 ```bash
 npm run typecheck
+npx tsc --noEmit -p worker/tsconfig.json
 npm test
+npx tsx --test worker/src/index.test.ts
 npm run build
 ```
 
-All GitHub API tests use mocked `fetch`; they verify request shape and error handling without creating real Codespaces or consuming a user's quota.
+The GitHub OAuth and Codespaces API operations have not been tested against a real GitHub App or by creating a real Codespace. Automated tests must use mocked provider responses so CI does not consume anyone's Codespaces quota.
