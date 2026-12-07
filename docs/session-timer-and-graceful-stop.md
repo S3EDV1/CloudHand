@@ -1,0 +1,70 @@
+# Codespace session timer and graceful stop
+
+## Product behavior
+
+A session timer is a server-owned deadline for one running Codespace. The user or AI may start it with a duration in minutes or hours, extend it by a requested amount, and inspect the remaining time. The dashboard displays the same deadline that the server enforces.
+
+The timer starts only after GitHub confirms that the selected Codespace is running. It is attached to the existing workspace and linked GitHub account; it must never create a replacement Codespace.
+
+When the deadline approaches, MouseClick reports the remaining time to the connected AI client and shows a dashboard warning. Suggested reminder points are 10, 5, and 1 minute before expiry. A disconnected ChatGPT conversation cannot be assumed to receive a proactive message; dashboard/browser notifications are a separate channel and require browser permission where applicable.
+
+## Required shutdown sequence
+
+Expiry is not an immediate GitHub Stop call. It starts a two-phase shutdown:
+
+1. Atomically change the timer from `running` to `preparing_stop` and reject new workspace operations.
+2. Signal the workspace runtime through an authenticated control-plane bridge.
+3. The runtime drains in-flight MCP operations and waits for the workspace operation queue to become idle.
+4. The runtime asks the AI to finish pending work and save changed files to the workspace filesystem. The save operation must not create a Git commit or push changes.
+5. The runtime verifies the save/checkpoint result and returns an acknowledgement bound to the exact user, workspace, Codespace, and timer generation.
+6. Only after a valid acknowledgement does the control plane call GitHub's Stop endpoint.
+7. The same Codespace remains stored and can later be started again.
+
+If the runtime cannot be reached, the save fails, or the acknowledgement does not match the current timer generation, MouseClick must not claim that work was saved. The safe default is to leave the Codespace running, mark the timer as `needs_attention`, and notify the user. A future configurable maximum drain period may be added, but it must not silently force-stop an unacknowledged workspace.
+
+Saving means persisting file changes to the Codespace filesystem. It does not mean Git commit, push, or publishing. Closing a browser tab or editor cannot be treated as proof that every unsaved GUI buffer was saved; the runtime must report any save limitation.
+
+## Timer state machine
+
+- `running`: deadline is active and can be extended.
+- `preparing_stop`: deadline passed; new work is blocked while the runtime drains and saves.
+- `stopping`: valid save acknowledgement received; GitHub Stop request is in progress.
+- `stopped`: GitHub confirms the Codespace is stopped; the timer is complete.
+- `needs_attention`: safe shutdown could not be confirmed or GitHub returned an error.
+- `cancelled`: user explicitly cancelled the timer before shutdown began.
+
+Every timer update increments a generation/version. The alarm and save acknowledgement must compare that generation so an extension racing with expiry cannot be overwritten by an old alarm. Stop requests must be idempotent and must never call Delete.
+
+## Cloudflare implementation direction
+
+Use one SQLite-backed Durable Object per MouseClick workspace, with a Durable Object Alarm for the deadline and D1 as the ownership/account record. Alarms persist across Worker restarts and are delivered at least once; the handler must therefore be idempotent. A single Durable Object has one alarm at a time, which is sufficient for one active timer per workspace. Rescheduling an extension replaces the previous alarm.
+
+SQLite-backed Durable Objects are available on Cloudflare Workers Free. The free allowance is limited (currently 100,000 requests/day and 13,000 GB-seconds/day, plus SQLite row and storage quotas); the key-value-backed Durable Object storage option is not part of the Free plan. Do not enable paid billing or silently upgrade the account. If a quota is exhausted, surface the failure rather than claiming a timer is armed.
+
+The existing `worker/wrangler.example.toml` is only a deployment template. No Cloudflare resource, Durable Object namespace, or deployment is created by this design document.
+
+## Required authenticated control-plane bridge
+
+The workspace-local MCP server cannot be the only timer controller: stopping its own Codespace would terminate the server before it can restart that environment. A separate always-available MCP/control-plane endpoint is required for AI clients such as ChatGPT.
+
+That bridge must:
+- Authenticate each MCP client and derive MouseClick user identity from verified credentials, not tool arguments.
+- Resolve the workspace and linked GitHub account from server-side records.
+- Expose timer start, extend, status, and cancel operations, plus safe Codespace start/stop.
+- Deliver a signed, short-lived shutdown request to the matching workspace runtime and verify its acknowledgement.
+- Reject stale generations, cross-user workspace references, arbitrary Codespace names, and account switching through tool arguments.
+- Keep external website WebMCP tools separate from MouseClick account/workspace administration.
+
+The current repository has no production per-user MCP credential issuer or authenticated runtime control channel. Therefore the full unattended timer-to-save-to-stop flow is not implemented yet. Do not expose a timer UI as operational until the bridge and end-to-end tests exist.
+
+## Verification gates
+
+- Timer survives Worker and Durable Object restarts.
+- Start, extension, cancellation, and expiry are idempotent.
+- Extension racing with expiry cannot cause an early stop.
+- User A cannot inspect, extend, cancel, or stop User B's workspace.
+- Expiry blocks new operations, drains active operations, and waits for a matching save acknowledgement.
+- Missing runtime, failed save, stale acknowledgement, GitHub permission failure, quota exhaustion, and GitHub API errors never produce a false `stopped` or `saved` status.
+- GitHub Stop is called only after the save acknowledgement; GitHub Delete is never called.
+- The same stopped Codespace can be started and its persisted files remain available.
+- Tests use mocked GitHub responses and local Durable Object alarm tests; live billing and Codespaces operations require separate explicit approval.
