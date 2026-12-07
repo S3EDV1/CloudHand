@@ -1,27 +1,9 @@
 import { FastMCP, Image, ToolResult, type TokenVerifier } from "@prefecthq/fastmcp-ts/server";
 import * as z from "zod";
-import {
-  captureScreenshot,
-  clickElement,
-  closeBrowser,
-  discoverWebMcpTools,
-  openPage,
-  pressKey,
-  readPageState,
-  typeText,
-} from "./browser/session.js";
-import { observeDesktop } from "./desktop/observe.js";
-import {
-  captureDesktopScreenshot,
-  clickMouse,
-  getDesktopSize,
-  moveMouse,
-  pressDesktopKey,
-  scrollMouse,
-  typeDesktopText,
-} from "./desktop/session.js";
+import { WorkspaceRuntime } from "./runtime/workspace-runtime.js";
 
-export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): FastMCP {
+export function createMouseClickServer(options: { auth?: TokenVerifier; runtime: WorkspaceRuntime }): FastMCP {
+  const runtime = options.runtime;
   const server = new FastMCP({
     name: "mouseclick",
     version: "0.1.0",
@@ -40,7 +22,7 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
       description: "Open an HTTP or HTTPS website in MouseClick's isolated cloud browser.",
       input: z.object({ url: z.string().url() }),
     },
-    async ({ url }) => `Opened: ${await openPage(url)}`,
+    async ({ url }) => `Opened: ${await runtime.browser.openPage(url)}`,
   );
 
   server.tool(
@@ -49,7 +31,7 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
       description: "Click the first browser element matching a Playwright CSS or text selector.",
       input: z.object({ selector: z.string().min(1).max(500) }),
     },
-    async ({ selector }) => await clickElement(selector),
+    async ({ selector }) => await runtime.browser.clickElement(selector),
   );
 
   server.tool(
@@ -61,7 +43,7 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
         text: z.string().max(20_000),
       }),
     },
-    async ({ selector, text }) => await typeText(selector, text),
+    async ({ selector, text }) => await runtime.browser.typeText(selector, text),
   );
 
   server.tool(
@@ -70,7 +52,7 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
       description: "Press a keyboard key in the active cloud browser page.",
       input: z.object({ key: z.string().min(1).max(50) }),
     },
-    async ({ key }) => await pressKey(key),
+    async ({ key }) => await runtime.browser.pressKey(key),
   );
 
   server.tool(
@@ -81,7 +63,7 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
       input: z.object({}),
     },
     async () => new ToolResult({
-      content: [{ type: "text", text: JSON.stringify(await discoverWebMcpTools()) }],
+      content: [{ type: "text", text: JSON.stringify(await runtime.browser.discoverWebMcpTools()) }],
     }),
   );
 
@@ -93,7 +75,7 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
       input: z.object({}),
     },
     async () => new ToolResult({
-      content: [{ type: "text", text: JSON.stringify(await readPageState()) }],
+      content: [{ type: "text", text: JSON.stringify(await runtime.browser.readPageState()) }],
     }),
   );
 
@@ -104,7 +86,7 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       input: z.object({}),
     },
-    async () => new Image(await captureScreenshot(), "image/png"),
+    async () => new Image(await runtime.browser.captureScreenshot(), "image/png"),
   );
 
   server.tool(
@@ -114,7 +96,7 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
       input: z.object({}),
     },
     async () => {
-      await closeBrowser();
+      await runtime.browser.closeBrowser();
       return "Browser closed.";
     },
   );
@@ -127,7 +109,7 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
       input: z.object({}),
     },
     async () => new ToolResult({
-      content: [{ type: "text", text: JSON.stringify(await getDesktopSize()) }],
+      content: [{ type: "text", text: JSON.stringify(await runtime.desktop.getDesktopSize()) }],
     }),
   );
 
@@ -140,7 +122,7 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
         y: z.number().int().min(0).max(16_384),
       }),
     },
-    async ({ x, y }) => await moveMouse(x, y),
+    async ({ x, y }) => await runtime.desktop.moveMouse(x, y),
   );
 
   server.tool(
@@ -149,7 +131,7 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
       description: "Click the left, middle, or right mouse button on the virtual desktop.",
       input: z.object({ button: z.number().int().min(1).max(3) }),
     },
-    async ({ button }) => await clickMouse(button),
+    async ({ button }) => await runtime.desktop.clickMouse(button),
   );
 
   server.tool(
@@ -161,7 +143,7 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
         steps: z.number().int().min(1).max(20),
       }),
     },
-    async ({ direction, steps }) => await scrollMouse(direction, steps),
+    async ({ direction, steps }) => await runtime.desktop.scrollMouse(direction, steps),
   );
 
   server.tool(
@@ -170,7 +152,7 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
       description: "Type up to 4,000 characters into the currently focused desktop application.",
       input: z.object({ text: z.string().max(4_000) }),
     },
-    async ({ text }) => await typeDesktopText(text),
+    async ({ text }) => await runtime.desktop.typeDesktopText(text),
   );
 
   server.tool(
@@ -179,7 +161,7 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
       description: "Press a desktop key or shortcut such as CTRL+L, ALT+TAB, or Return.",
       input: z.object({ key: z.string().min(1).max(40) }),
     },
-    async ({ key }) => await pressDesktopKey(key),
+    async ({ key }) => await runtime.desktop.pressDesktopKey(key),
   );
 
   server.tool(
@@ -189,7 +171,7 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       input: z.object({}),
     },
-    async () => new Image(await captureDesktopScreenshot(), "image/png"),
+    async () => new Image(await runtime.desktop.captureDesktopScreenshot(), "image/png"),
   );
 
   server.tool(
@@ -200,7 +182,7 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
       input: z.object({ question: z.string().max(2_000).optional() }),
     },
     async ({ question }) => {
-      const result = await observeDesktop(question);
+      const result = await observeDesktop(runtime.desktop, question);
       const status = [
         `Captured at: ${result.capturedAt}`,
         `Desktop size: ${result.size.width}x${result.size.height}`,
@@ -222,4 +204,3 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
   return server;
 }
 
-export const server = createMouseClickServer();
