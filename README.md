@@ -1,1 +1,76 @@
 # CloudHand
+
+**Your AI's cloud computer.**
+
+CloudHand is an experimental, self-hostable computer environment exposed to AI assistants through the Model Context Protocol (MCP). The long-term goal is a separate Linux cloud desktop with a real browser, screen visibility, mouse, keyboard, and persistent workspace. It does **not** control your personal computer.
+
+> **Status: early prototype.** The first implementation currently exposes browser automation tools. The remote desktop, visible GUI, desktop-wide mouse/keyboard control, persistence layer, and hardened remote deployment are not complete yet.
+
+## Non-negotiable constraints
+
+- Free-tier-first: no paid APIs, subscriptions, or metered services are required by the source code.
+- Cloud-hosted: the controlled environment is separate from the user's personal device.
+- No always-on promise: GitHub Codespaces is a development environment with monthly quotas and automatic stopping, not a free permanent VPS.
+- Explicit safety boundaries: private-network destinations are blocked by an initial URL policy; this prototype is not yet hardened for untrusted multi-user hosting.
+
+## Current prototype
+
+The MCP server currently provides:
+
+| Tool | Purpose |
+| --- | --- |
+| `browser_open` | Open an HTTP or HTTPS URL in the isolated Playwright browser |
+| `browser_click` | Click the first element matching a Playwright selector |
+| `browser_type` | Fill a field matching a Playwright selector |
+| `browser_press_key` | Press a key in the active page |
+| `browser_get_state` | Read the current URL and page title |
+| `browser_screenshot` | Return a screenshot of the browser viewport |
+| `browser_close` | Close the browser session |
+
+The browser is launched headless by default. Set `CLOUDHAND_HEADLESS=false` only when a graphical display is available.
+
+## Run in GitHub Codespaces
+
+1. Open this repository and choose **Code → Codespaces → Create codespace on main**.
+2. In the terminal, install the browser:
+   ```bash
+   npm install
+   npx playwright install --with-deps chromium
+   ```
+3. Start the MCP server:
+   ```bash
+   npm run build
+   npm start
+   ```
+
+The MCP server uses stdio. Connect it to an MCP host that can launch local stdio servers inside the same Codespace. A Codespace does not automatically make its MCP server available to ChatGPT.
+
+## Development
+
+Requirements: Node.js 22 or newer.
+
+```bash
+npm install
+npx playwright install chromium
+npm run typecheck
+npm test
+npm run build
+```
+
+## Architecture direction
+
+See [docs/architecture.md](docs/architecture.md) for the staged design, trade-offs, and security boundaries.
+
+## Free usage reality
+
+GitHub Free personal accounts currently include 120 compute hours and 15 GB-month of Codespaces storage per month. Compute usage is multiplied by the selected machine's core multiplier; a 2-core Codespace consumes the quota at twice wall-clock time. Once included quota is exhausted, usage is blocked if no payment method is configured. See the [official Codespaces billing documentation](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces).
+
+CloudHand will not enable paid billing or ask users to add a payment method. Codespaces should be stopped when not in use. This makes it suitable for development and short sessions, not a permanently running cloud computer.
+
+## Security
+
+Read [SECURITY.md](SECURITY.md) before exposing any service publicly. Never put passwords, tokens, cookies, or private data in Git. The current URL policy is a basic guard, not a complete defense against DNS rebinding, browser exploits, malicious pages, or prompt injection.
+
+## License
+
+No license has been selected yet. Until one is added, the repository is public but reuse is not automatically granted.
