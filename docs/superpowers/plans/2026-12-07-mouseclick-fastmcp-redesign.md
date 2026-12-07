@@ -41,9 +41,9 @@ Detailed design: `docs/superpowers/specs/2026-12-07-workspace-runtime-isolation.
 
 1. [x] Replace module-global browser variables with a `BrowserSession` owned by one workspace runtime.
 2. [x] Replace desktop operations/global locks with a workspace-scoped desktop adapter and shared per-workspace operation queue.
-3. [x] Make every MCP tool resolve a runtime from the current FastMCP request context when a resolver is configured; add a resolver that requires verified `mcp`, `userId`, and `workspaceId` claims plus a current membership authorizer; authorized members share the same workspace runtime.
+3. [x] Make every MCP tool resolve a runtime from the current FastMCP request context when a resolver is configured; require verified `mcp`, `userId`, and `workspaceId` claims and isolate runtimes by the user/workspace pair.
 4. [x] Add tests for independent browser sessions, desktop displays, queues, request-scoped runtime resolution, registry isolation, and atomic screenshot/size capture.
-5. [~] Add deterministic close on browser/runtime close and server shutdown; registry exposes workspace close. Membership revocation blocks only the revoked member and must not close a shared runtime. Wiring Codespaces stop and persistent-credential revocation remains for Phases 3–4.
+5. [~] Add deterministic close on browser/runtime close and server shutdown; registry exposes user/workspace close. Credential revocation and Codespaces stop wiring remain for later phases.
 
 The private HTTP preview still injects one explicit local runtime because its temporary static token has no userId claim. It is not multi-user yet.
 
@@ -99,7 +99,7 @@ Acceptance: documented threat model and security tests cover the identified path
 
 1. Add a small browser-side WebMCP adapter using native `document.modelContext` feature detection; keep the dashboard dependency-free and do not add a polyfill or MCP bridge dependency without owner approval.
 2. Register dashboard read-only tools only after live GitHub authentication and server-side authorization context are confirmed. Unregister them on sign-out or authorization-context changes; never expose preview/demo data.
-3. Add tests for tool registration lifecycle, role scoping, signed-out behavior, and demo-mode behavior.
+3. Add tests for tool registration lifecycle, authenticated-user scoping, signed-out behavior, and demo-mode behavior.
 4. Add active-page WebMCP discovery to the workspace browser. Preserve tool origin and page identity, bound tool count/schema sizes, and default to same-origin descendants only.
 5. Treat page tool metadata and results as untrusted. Re-discover before execution and reject stale/page-changed tools. Do not use site-provided annotations as authorization.
 6. Build a trusted one-time approval flow outside the external page: persist a pending request bound to the authenticated user, project, workspace, page origin, tool name, exact argument digest, and short expiry; show the untrusted page/tool metadata and arguments in the dashboard; require an explicit approve or deny action from an authorized user.
@@ -107,7 +107,7 @@ Acceptance: documented threat model and security tests cover the identified path
 8. Do not let page tools reach MouseClick management APIs. Verify unsupported-browser fallback keeps existing Playwright/DOM and desktop tools working; add tests for no API, malformed metadata, origin changes, tool removal, spoofed approvals, replay, and expiry.
 9. Document current WebMCP draft status and browser support limits.
 
-Acceptance: dashboard read-only tools are live-user and role-scoped; external-page discovery is origin-bound and untrusted; no external tool can bypass user confirmation or reach management APIs; unsupported browsers keep the existing automation path.
+Acceptance: dashboard read-only tools are scoped to the live signed-in user; external-page discovery is origin-bound and untrusted; no external tool can bypass user confirmation or reach management APIs; unsupported browsers keep the existing automation path.
 
 ## Phase 8 — Dashboard and product QA
 
