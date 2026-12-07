@@ -27,7 +27,7 @@ The Cloudflare Worker is an optional control-plane adapter. It does not host a p
 
 ## MCP framework decision
 
-The redesign adopts Prefect's official TypeScript counterpart, @prefecthq/fastmcp-ts, rather than porting the application to Python. The current browser, desktop, and portable control-plane code is TypeScript/Node, and FastMCP TS is the matching framework. The framework handles MCP protocol/server lifecycle; it does not provide MouseClick's tenant isolation or workspace authorization.
+The redesign adopts Prefect's official TypeScript counterpart, @prefecthq/fastmcp-ts, rather than porting the application to Python. The current browser, desktop, and portable control-plane code is TypeScript/Node, and FastMCP TS is the matching framework. The framework handles MCP protocol/server lifecycle; it does not provide MouseClick's per-user isolation or workspace ownership checks.
 
 - stdio remains the default for a local MCP host running in the same workspace.
 - Authenticated Streamable HTTP is available as a private, single-workspace preview using a fixed-expiry bearer token.
@@ -37,18 +37,18 @@ The redesign adopts Prefect's official TypeScript counterpart, @prefecthq/fastmc
 
 ## Isolation model
 
-The current branch removes the process-global browser/page and desktop-operation lock. Each WorkspaceRuntime owns its own browser, desktop adapter, display configuration, and shared per-workspace operation queue. MCP tools request either `read` or `control` access; the membership authorizer can allow viewers to inspect a workspace while restricting browser/desktop actions to editor-level roles. WorkspaceRuntimeRegistry keys one shared runtime by workspaceId, caps active runtimes, and supports closing a workspace. A required membership authorizer checks each user before runtime lookup; revoking one member blocks that user without closing a runtime still used by other team members.
+The current branch removes the process-global browser/page and desktop-operation lock. Each WorkspaceRuntime owns its own browser, desktop adapter, display configuration, and FIFO operation queue. WorkspaceRuntimeRegistry keys authenticated runtimes by the verified pair `(userId, workspaceId)`, so two users can never resolve the same runtime even if their workspace identifiers collide. The registry caps active runtimes and supports deterministic close/cleanup. There are no teams, shared projects, memberships, or role-based access.
 
-The stdio entrypoint and private HTTP preview still inject one explicit local/single-workspace runtime. The authenticated runtime resolver is available and requires the verified mcp scope plus userId and workspaceId claims and a current membership authorization check. The current fixed preview token does not carry userId and does not activate multi-user resolution. This branch is therefore not yet a public multi-tenant service.
+The stdio entrypoint and private HTTP preview still inject one explicit local/single-workspace runtime. The authenticated runtime resolver requires verified `mcp`, `userId`, and `workspaceId` claims and creates a user-scoped runtime. The current fixed preview token is not a production per-user credential issuer. This branch is therefore not yet ready for public hosting.
 
 The target model is:
 
-- Each workspace receives its own isolated runtime and browser/desktop instance; deployment may use a separate Codespace/process per workspace.
-- Every MCP credential is verified and bound to a MouseClick user, project, workspace, expiry, and allowed scopes.
-- Every tool derives its workspace from verified authentication claims and server-side membership checks; caller-supplied IDs alone never grant access.
-- A shared project has explicit owner, manager, editor, and viewer roles.
+- Each user-owned workspace receives its own isolated runtime and browser/desktop instance, provisioned through the linked GitHub account that owns and pays for its Codespace.
+- Every MCP credential is verified and bound to one MouseClick user, their workspace, expiry, and allowed scopes.
+- Every tool derives user and workspace identity from verified authentication claims; caller-supplied IDs alone never grant access.
+- Projects and workspaces are private to their owning user. Cross-user sharing is not supported.
 - Viewer access is a separate short-lived credential and cannot imply MCP write permission.
-- Revoking a user, token, workspace, or membership stops future access and closes the corresponding runtime resources.
+- Revoking a user's token or workspace stops future access and closes that user's corresponding runtime resources.
 
 ## Five reference repositories
 
@@ -66,7 +66,7 @@ Do not port the project to Rust or Python just to match a reference repository. 
 
 Dashboard WebMCP tools are a browser-native surface for browser-integrated/in-page agents only. They are not automatically forwarded to a remote MCP client. FastMCP remains the authoritative server-side interface for remote clients; management operations must be exposed there separately through the same authorization policy used by the dashboard API.
 
-WebMCP is a page-level API that complements the FastMCP server. The dashboard uses native `document.modelContext` to register read-only account/workspace summaries only after the control plane confirms a live authenticated session. It unregisters those tools when the auth mode changes and revalidates the user plus linked-account set before every tool read. The browser runtime exposes a discovery-only MCP tool for the active page; the discovered metadata is origin-checked, size-bounded, and treated as untrusted.
+WebMCP is a page-level API that complements the FastMCP server. The dashboard uses native `document.modelContext` to register read-only account and private-workspace summaries only after the control plane confirms a live authenticated session. It unregisters those tools when the auth mode changes and revalidates the user plus linked-account set before every tool read. The browser runtime exposes a discovery-only MCP tool for the active page; the discovered metadata is origin-checked, size-bounded, and treated as untrusted.
 
 No website-provided tool can call MouseClick management APIs. Site annotations are informational only and are never authorization decisions. Every external website tool execution will require a trusted one-time dashboard confirmation; site-provided read-only/consequential annotations never bypass approval. Execution remains blocked until that confirmation path is implemented. If `document.modelContext` is unavailable, Playwright/DOM and desktop tools remain the fallback. No WebMCP polyfill, MCP-B bridge, or React dependency is added in this phase; the dashboard remains dependency-free.
 
@@ -75,7 +75,7 @@ The WebMCP Community Group report is a draft, not a W3C Standard. Use `document.
 ## Human viewer and evidence (not implemented yet)
 
 - The dashboard should show a selected cloud workspace through an authenticated, short-lived WebSocket/noVNC viewer.
-- Viewer tickets must be single-purpose, workspace-bound, expiring, and revocable. Never place reusable credentials in URLs.
+- Viewer tickets must be single-purpose, user/workspace-bound, expiring, and revocable. Never place reusable credentials in URLs.
 - Show an observation indicator and immediate pause/disconnect controls.
 - Store actual before/after PNGs with task/action ID, workspace, timestamp, and verification state.
 - Do not claim visual verification unless the screenshot or resulting state was actually inspected.
