@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeDiscoveredTools } from "./webmcp.js";
+import { discoverWebMcpToolsFromPage, normalizeDiscoveredTools } from "./webmcp.js";
 
 const pageUrl = "https://example.com/dashboard";
 
@@ -65,4 +65,37 @@ test("bounds the number of discovered tools and serialized schemas", () => {
 test("rejects non-HTTP page URLs and malformed tool metadata", () => {
   assert.throws(() => normalizeDiscoveredTools([], "file:///etc/passwd"), /HTTP/i);
   assert.throws(() => normalizeDiscoveredTools([{ name: "missing_description", origin: "https://example.com" }], pageUrl), /description/i);
+});
+
+test("returns a clear unsupported result when the active page has no WebMCP API", async () => {
+  const page = {
+    url: () => pageUrl,
+    evaluate: async () => null,
+  } as unknown as import("playwright").Page;
+
+  const result = await discoverWebMcpToolsFromPage(page);
+  assert.deepEqual(result, {
+    supported: false,
+    origin: "https://example.com",
+    tools: [],
+    notice: "This browser or page does not expose the WebMCP API. Existing Playwright controls remain available.",
+  });
+});
+
+test("discovers supported page tools without executing them", async () => {
+  const page = {
+    url: () => pageUrl,
+    evaluate: async () => [{
+      name: "read_status",
+      description: "Read current status",
+      origin: "https://example.com",
+      annotations: { readOnlyHint: true },
+    }],
+  } as unknown as import("playwright").Page;
+
+  const result = await discoverWebMcpToolsFromPage(page);
+  assert.equal(result.supported, true);
+  assert.equal(result.tools.length, 1);
+  assert.equal(result.tools[0].name, "read_status");
+  assert.equal(result.tools[0].origin, "https://example.com");
 });
