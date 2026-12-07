@@ -93,6 +93,9 @@ WebMCP complements FastMCP; it does not replace the MCP server, remote MCP trans
 
 ### MouseClick dashboard surface
 
+- Dashboard WebMCP tools are exposed to browser-integrated or in-page agents operating in that browser context. They do not automatically become tools for a remote MCP client connected to MouseClick.
+- FastMCP remains the authoritative server-side interface for remote AI clients. MouseClick management operations must be exposed through FastMCP separately and must call the same server-side authorization policy as the dashboard API.
+
 - The dashboard may register a deliberately small set of page tools through `document.modelContext.registerTool()` after the user is authenticated and the backend is in live mode.
 - Dashboard tools are scoped to the signed-in MouseClick principal and the user's authorized projects/workspaces. They must call the same server-side authorization policy as the dashboard API; browser-side role checks are not security.
 - First release exposes read-only discovery/status operations only. No GitHub account linking, Codespaces create/start/stop, token issuance/revocation, role changes, or destructive actions are exposed until a trusted user-confirmation flow is implemented and tested.
