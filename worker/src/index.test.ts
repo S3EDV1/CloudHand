@@ -110,6 +110,92 @@ test("Codespaces create is scoped to the selected account and verifies repositor
   }
 });
 
+test("Codespaces start and stop call only the selected user's lifecycle endpoints", async () => {
+  const accountId = "account_123456789012345678";
+  const encryptedToken = await encryptSecret("github-user-token", key);
+  const env = {
+    DB: new FakeD1(accountId, encryptedToken),
+    GITHUB_CLIENT_ID: "client-id",
+    GITHUB_CLIENT_SECRET: "client-secret",
+    APP_BASE_URL: "https://mouseclick.example",
+    TOKEN_ENCRYPTION_KEY: key,
+  };
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; method: string; authorization: string | null }> = [];
+  globalThis.fetch = async (input, init) => {
+    calls.push({
+      url: String(input),
+      method: init?.method ?? "GET",
+      authorization: new Headers(init?.headers).get("Authorization"),
+    });
+    return new Response(JSON.stringify({ name: "quiet-forest", state: "Available" }), { status: 200 });
+  };
+  try {
+    for (const action of ["stop", "start"] as const) {
+      const response = await worker.fetch(new Request(
+        `https://mouseclick.example/api/github/accounts/${accountId}/codespaces/quiet-forest/${action}`,
+        {
+          method: "POST",
+          headers: {
+            Cookie: "__Host-mouseclick_session=session-value",
+            Origin: "https://mouseclick.example",
+          },
+        },
+      ), env as never);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), {
+        accepted: true,
+        codespace: { name: "quiet-forest", state: "Available" },
+      });
+    }
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls.map((call) => call.method), ["POST", "POST"]);
+    assert.deepEqual(calls.map((call) => call.url), [
+      "https://api.github.com/user/codespaces/quiet-forest/stop",
+      "https://api.github.com/user/codespaces/quiet-forest/start",
+    ]);
+    assert.ok(calls.every((call) => call.authorization === "Bearer github-user-token"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Codespaces start and stop reject cross-origin requests before contacting GitHub", async () => {
+  const accountId = "account_123456789012345678";
+  const encryptedToken = await encryptSecret("github-user-token", key);
+  const env = {
+    DB: new FakeD1(accountId, encryptedToken),
+    GITHUB_CLIENT_ID: "client-id",
+    GITHUB_CLIENT_SECRET: "client-secret",
+    APP_BASE_URL: "https://mouseclick.example",
+    TOKEN_ENCRYPTION_KEY: key,
+  };
+  const originalFetch = globalThis.fetch;
+  let githubCalled = false;
+  globalThis.fetch = async () => {
+    githubCalled = true;
+    return new Response("{}", { status: 200 });
+  };
+  try {
+    for (const action of ["stop", "start"] as const) {
+      const response = await worker.fetch(new Request(
+        `https://mouseclick.example/api/github/accounts/${accountId}/codespaces/quiet-forest/${action}`,
+        {
+          method: "POST",
+          headers: {
+            Cookie: "__Host-mouseclick_session=session-value",
+            Origin: "https://attacker.example",
+          },
+        },
+      ), env as never);
+      assert.equal(response.status, 403);
+    }
+    assert.equal(githubCalled, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Codespaces create rejects oversized streamed bodies before contacting GitHub", async () => {
   const accountId = "account_123456789012345678";
   const encryptedToken = await encryptSecret("github-user-token", key);
