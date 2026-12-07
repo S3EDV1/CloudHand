@@ -6,6 +6,12 @@ import {
   type WorkspaceRuntimeIdentity,
 } from "./workspace-runtime.js";
 
+function createRuntimeFactory() {
+  let nextDisplay = 100;
+  return (identity: { userId: string; workspaceId: string }) =>
+    new WorkspaceRuntime({ ...identity, display: () => `:${nextDisplay++}` });
+}
+
 test("workspace runtimes keep identity and mutable state separate", async () => {
   const first = new WorkspaceRuntime({ userId: "user-a", workspaceId: "workspace-1", display: ":1" });
   const second = new WorkspaceRuntime({ userId: "user-b", workspaceId: "workspace-1", display: ":2" });
@@ -26,7 +32,7 @@ test("workspace runtimes keep identity and mutable state separate", async () => 
 });
 
 test("registry reuses only the exact user/workspace pair", async () => {
-  const registry = new WorkspaceRuntimeRegistry({ createRuntime: (identity) => new WorkspaceRuntime({ ...identity, display: ":100" }) });
+  const registry = new WorkspaceRuntimeRegistry({ createRuntime: createRuntimeFactory() });
   const first = registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-1" });
   const same = registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-1" });
   const otherUser = registry.getOrCreate({ userId: "user-b", workspaceId: "workspace-1" });
@@ -40,7 +46,7 @@ test("registry reuses only the exact user/workspace pair", async () => {
 });
 
 test("registry fails closed at its active runtime limit", async () => {
-  const registry = new WorkspaceRuntimeRegistry({ maxActiveRuntimes: 1, createRuntime: (identity) => new WorkspaceRuntime({ ...identity, display: ":101" }) });
+  const registry = new WorkspaceRuntimeRegistry({ maxActiveRuntimes: 1, createRuntime: createRuntimeFactory() });
   registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-1" });
   assert.throws(
     () => registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-2" }),
@@ -50,7 +56,7 @@ test("registry fails closed at its active runtime limit", async () => {
 });
 
 test("closing a user removes only that user's workspaces", async () => {
-  const registry = new WorkspaceRuntimeRegistry({ maxActiveRuntimes: 3, createRuntime: (identity) => new WorkspaceRuntime({ ...identity, display: ":102" }) });
+  const registry = new WorkspaceRuntimeRegistry({ maxActiveRuntimes: 3, createRuntime: createRuntimeFactory() });
   const first = registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-1" });
   const second = registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-2" });
   const other = registry.getOrCreate({ userId: "user-b", workspaceId: "workspace-1" });
