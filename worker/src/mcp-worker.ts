@@ -7,6 +7,7 @@ import OAuthProvider, {
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
+import { getMcpAccess } from "./mcp-auth.js";
 import legacyWorker, {
   currentUser,
   decryptSecret,
@@ -233,10 +234,11 @@ const apiHandler = {
     if (!auth.auth?.scope?.includes("mcp:read")) {
       return new Response("Missing mcp:read scope.", { status: 403 });
     }
-    if (!auth.auth.scope.includes("mcp:write")) {
-      return insufficientScope(auth.auth as never, ["mcp:write"]);
+    const access = getMcpAccess(auth.auth.scope);
+    if (!access.canRead) {
+      return insufficientScope(auth.auth as never, ["mcp:read"]);
     }
-    const canWrite = true;
+    const canWrite = access.canWrite;
     const hostname = new URL(env.MCP_RESOURCE_URL).hostname;
     const handler = createMcpHandler(() => createMcpServer(env, props.userId, canWrite), {
       route: "/mcp",
@@ -279,7 +281,7 @@ function createProvider(env: McpEnv) {
     tokenEndpoint: "/oauth/token",
     clientRegistrationEndpoint: "/oauth/register",
     scopesSupported: ["mcp:read", "mcp:write", "offline_access"],
-    requiredScopes: ["mcp:read", "mcp:write"],
+    requiredScopes: ["mcp:read"],
     resourceMetadata: {
       resource: env.MCP_RESOURCE_URL,
       authorization_servers: [env.MCP_ISSUER_URL],
