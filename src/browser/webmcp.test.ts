@@ -118,3 +118,18 @@ test("discovers supported page tools without executing them", async () => {
   assert.equal(tool.name, "read_status");
   assert.equal(tool.origin, "https://example.com");
 });
+
+test("returns a safe fallback when page policy blocks WebMCP discovery", async () => {
+  const page = {
+    url: () => pageUrl,
+    evaluate: async () => ({ discoveryBlocked: true }),
+  } as unknown as import("playwright").Page;
+
+  const result = await discoverWebMcpToolsFromPage(page);
+  assert.deepEqual(result, {
+    supported: true,
+    origin: "https://example.com",
+    tools: [],
+    notice: "The page or browser policy blocked WebMCP discovery. Existing Playwright controls remain available.",
+  });
+});
