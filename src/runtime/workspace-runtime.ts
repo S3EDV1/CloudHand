@@ -34,7 +34,7 @@ export class WorkspaceRuntime {
           ? configuredDisplay()
           : configuredDisplay;
         if (typeof candidate === "string" && candidate.trim()) {
-          this.resolvedDisplay = candidate;
+          this.resolvedDisplay = candidate.trim();
           this.displayResolved = true;
         }
       }
