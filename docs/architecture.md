@@ -101,18 +101,29 @@ GitHub Codespaces is not a permanent VM. It has included monthly compute and sto
 - **One browser session per MCP process:** avoids accidental cross-user session sharing in the prototype. Multi-user hosting is out of scope until authentication and isolation are designed.
 - **stdio first:** simplest local MCP transport inside a Codespace. Remote MCP requires a separate authenticated transport and must not be exposed unauthenticated.
 - **No unrestricted shell tool:** command execution would grant far more authority than the requested mouse/browser feature and expands the attack surface significantly.
-## GitHub identity and Codespaces control plane (open feature PR)
+## GitHub identity, dashboard, and Codespaces control plane (open PR stack)
 
-The feature branch adds a separate Cloudflare Worker control plane; the Node.js stdio MCP server is not imported into the Worker runtime.
+The open PR stack adds a separate Cloudflare Worker control plane and a portable Node.js/SQLite host. The MCP stdio server remains a separate process and is not imported into the Worker runtime. These changes are not merged or deployed as a production service.
 
-Implemented on the branch:
-- GitHub App user authorization using OAuth state and PKCE S256.
-- Per-transaction browser-binding cookies, short-lived one-time transactions, and callback validation.
-- D1 schema for MouseClick users, multiple linked GitHub accounts, OAuth transactions, and sessions.
-- AES-256-GCM encryption of access tokens, refresh tokens, and temporary PKCE verifiers.
-- Hashed opaque session tokens and host-scoped HttpOnly/Secure/SameSite=Lax cookies.
-- Account-scoped repository listing and Codespaces list/create/start/stop/delete routes.
-- Repository access is checked using the selected linked account before a Codespace is created.
-- Same-origin checks for mutating requests and explicit confirmation before deleting a Codespace.
+Implemented in the open PR stack:
+- GitHub App OAuth with state, PKCE S256, browser-binding cookies, short-lived one-time transactions, and callback validation.
+- Multiple linked GitHub accounts per MouseClick user.
+- Encrypted access/refresh tokens, refresh rotation, token revocation on account unlink, and hashed opaque session cookies.
+- Account-scoped repository and Codespaces list/create/start/stop/delete routes.
+- Same-origin checks for mutating browser requests, per-user API rate limits, and audit events for Codespaces mutations and account unlink.
+- A portable Node.js control-plane host backed by SQLite, applying numbered migrations and enforcing restrictive database file permissions.
+- Tenant-scoped active-session listing, revocation of other sessions while preserving the current session, and a latest-50 audit-history API.
+- A responsive dashboard preview with Arabic, English, Chinese, Dutch, and Japanese UI. The current Vercel preview is static and is not connected to a live backend; production use requires the documented same-origin API/auth proxy.
 
-Not yet complete: token refresh/revocation, account unlinking, rate limits, audit logs, idempotency, comprehensive cross-tenant integration tests, deployment configuration, dashboard UI, authenticated viewer, and remote MCP authentication. The PR is not deployed or production-ready. Details: [GitHub authentication and Codespaces integration](github-auth-codespaces.md).
+Still required before production:
+- Live GitHub OAuth, refresh-token rotation, token revocation, and Codespaces lifecycle tests against a configured GitHub App.
+- Trusted-edge rate limits for unauthenticated OAuth start/callback routes; do not trust arbitrary client-supplied IP headers.
+- An explicit audit-event retention policy and cleanup process; expired OAuth transactions, sessions, and rate-limit buckets are currently cleaned opportunistically.
+- Individual-session revocation and session-management audit events.
+- Authenticated remote MCP transport with short-lived workspace-scoped credentials, process/resource isolation, origin checks, rate limits, and cross-tenant tests. Do not expose the current stdio server over HTTP as-is.
+- Team/project sharing authorization and manager-defined roles.
+- An authenticated desktop viewer, evidence timeline, and tested Codespaces desktop lifecycle.
+- Browser destination hardening for IPv6, DNS rebinding, redirects, and alternate encodings, plus download restrictions.
+- Production deployment, operational monitoring, backup/restore, and documented recovery.
+
+The current implementation is a development preview, not a multi-user production service. See [GitHub authentication and Codespaces integration](github-auth-codespaces.md) and [backend security status](backend-security-status.md).
