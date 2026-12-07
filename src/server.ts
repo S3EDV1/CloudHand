@@ -13,6 +13,9 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
   if (!options.runtime && !options.resolveRuntime) {
     throw new Error("createMouseClickServer requires a workspace runtime or runtime resolver.");
   }
+  if (options.resolveRuntime && !options.auth) {
+    throw new Error("A request-scoped runtime resolver requires FastMCP authentication.");
+  }
 
   const server = new FastMCP({
     name: "mouseclick",
