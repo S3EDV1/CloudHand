@@ -166,7 +166,7 @@ export class WorkspaceRuntimeRegistry {
       try {
         await runtime.close();
       } finally {
-        if (this.runtimes.get(key) === runtime) this.runtimes.delete(key);
+        if (runtime.isClosed && this.runtimes.get(key) === runtime) this.runtimes.delete(key);
       }
     }));
   }
