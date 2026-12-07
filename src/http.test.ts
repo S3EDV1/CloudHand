@@ -43,7 +43,7 @@ function initializeRequest(headers = {}) {
   });
 }
 
-test("remote MCP rejects requests without a bearer token", async () => {
+test("remote MCP rejects requests without a bearer token", { timeout: 5000 }, async () => {
   const handler = await createAuthenticatedMcpHandler({ ...options, serverFactory: createTestServer });
   try {
     const response = await handler.fetch(initializeRequest());
@@ -54,7 +54,7 @@ test("remote MCP rejects requests without a bearer token", async () => {
   }
 });
 
-test("remote MCP rejects invalid bearer tokens", async () => {
+test("remote MCP rejects invalid bearer tokens", { timeout: 5000 }, async () => {
   const handler = await createAuthenticatedMcpHandler({ ...options, serverFactory: createTestServer });
   try {
     const response = await handler.fetch(initializeRequest({ Authorization: "Bearer wrong-token" }));
@@ -64,7 +64,7 @@ test("remote MCP rejects invalid bearer tokens", async () => {
   }
 });
 
-test("remote MCP rejects an unexpected Host header", async () => {
+test("remote MCP rejects an unexpected Host header", { timeout: 5000 }, async () => {
   const handler = await createAuthenticatedMcpHandler({ ...options, serverFactory: createTestServer });
   try {
     const response = await handler.fetch(initializeRequest({
@@ -77,7 +77,7 @@ test("remote MCP rejects an unexpected Host header", async () => {
   }
 });
 
-test("remote MCP rejects an Origin outside the configured allowlist", async () => {
+test("remote MCP rejects an Origin outside the configured allowlist", { timeout: 5000 }, async () => {
   const handler = await createAuthenticatedMcpHandler({ ...options, serverFactory: createTestServer });
   try {
     const response = await handler.fetch(initializeRequest({
@@ -90,7 +90,7 @@ test("remote MCP rejects an Origin outside the configured allowlist", async () =
   }
 });
 
-test("remote MCP accepts a valid token and completes MCP initialization", async () => {
+test("remote MCP accepts a valid token and completes MCP initialization", { timeout: 5000 }, async () => {
   const handler = await createAuthenticatedMcpHandler({ ...options, serverFactory: createTestServer });
   try {
     const response = await handler.fetch(initializeRequest({
@@ -105,7 +105,7 @@ test("remote MCP accepts a valid token and completes MCP initialization", async 
   }
 });
 
-test("remote MCP rejects an expired bearer token", async () => {
+test("remote MCP rejects an expired bearer token", { timeout: 5000 }, async () => {
   const handler = await createAuthenticatedMcpHandler({
     ...options,
     expiresAt: Math.floor(Date.now() / 1000) - 1,
@@ -119,7 +119,7 @@ test("remote MCP rejects an expired bearer token", async () => {
   }
 });
 
-test("remote MCP rejects request bodies over the configured limit", async () => {
+test("remote MCP rejects request bodies over the configured limit", { timeout: 5000 }, async () => {
   const handler = await createAuthenticatedMcpHandler({
     ...options,
     maxBodyBytes: 8,
@@ -134,7 +134,7 @@ test("remote MCP rejects request bodies over the configured limit", async () => 
 });
 
 
-test("Node HTTP adapter forwards an authenticated MCP initialize request", async () => {
+test("Node HTTP adapter forwards an authenticated MCP initialize request", { timeout: 5000 }, async () => {
   const names = [
     "MOUSECLICK_MCP_PUBLIC_ORIGIN",
     "MOUSECLICK_MCP_TOKEN",
@@ -190,7 +190,7 @@ test("Node HTTP adapter forwards an authenticated MCP initialize request", async
 });
 
 
-test("remote MCP rate limit applies only after bearer authentication", async () => {
+test("remote MCP rate limit applies only after bearer authentication", { timeout: 5000 }, async () => {
   const handler = await createAuthenticatedMcpHandler({
     ...options,
     maxRequestsPerMinute: 1,
