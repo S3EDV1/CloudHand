@@ -415,6 +415,7 @@ $("#dismiss-notice").addEventListener("click", () => $("#preview-notice").classL
 document.querySelectorAll(".nav-item").forEach((item) => item.addEventListener("click", () => {
   activateView(item.dataset.view);
   $("#sidebar").classList.remove("open");
+  $("#mobile-menu").setAttribute("aria-expanded", "false");
 }));
 $("#mobile-menu").addEventListener("click", () => {
   const isOpen = $("#sidebar").classList.toggle("open");
@@ -426,7 +427,13 @@ document.addEventListener("click", (event) => {
   $("#sidebar").classList.remove("open");
   $("#mobile-menu").setAttribute("aria-expanded", "false");
 });
-document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeCreateModal(); });
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    closeCreateModal();
+    $("#sidebar").classList.remove("open");
+    $("#mobile-menu").setAttribute("aria-expanded", "false");
+  }
+});
 
 applyLanguage();
 loadDashboard();
