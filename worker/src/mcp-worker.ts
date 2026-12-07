@@ -255,7 +255,22 @@ const defaultHandler = {
   },
 };
 
+function validateProviderUrls(env: McpEnv): void {
+  const app = new URL(env.APP_BASE_URL);
+  const issuer = new URL(env.MCP_ISSUER_URL);
+  const resource = new URL(env.MCP_RESOURCE_URL);
+  const cleanOrigin = (url: URL) =>
+    url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash;
+  if (!cleanOrigin(app) || app.pathname !== "/" ||
+      !cleanOrigin(issuer) || issuer.pathname !== "/" ||
+      !cleanOrigin(resource) || resource.pathname !== "/mcp" ||
+      app.origin !== issuer.origin || issuer.origin !== resource.origin) {
+    throw new Error("APP_BASE_URL, MCP_ISSUER_URL and MCP_RESOURCE_URL must share one HTTPS origin; MCP_RESOURCE_URL must end in /mcp.");
+  }
+}
+
 function createProvider(env: McpEnv) {
+  validateProviderUrls(env);
   return new OAuthProvider({
     apiRoute: "/mcp",
     apiHandler: apiHandler as never,
