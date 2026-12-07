@@ -16,7 +16,7 @@ function context(claims: Record<string, unknown>): McpContext {
 }
 
 test("authenticated runtime resolver rejects missing or incomplete verified claims", () => {
-  const registry = new WorkspaceRuntimeRegistry();
+  const registry = new WorkspaceRuntimeRegistry({ createRuntime: (identity) => new WorkspaceRuntime({ ...identity, display: ":103" }) });
   const resolveRuntime = createAuthenticatedRuntimeResolver(registry);
 
   assert.throws(
@@ -32,7 +32,7 @@ test("authenticated runtime resolver rejects missing or incomplete verified clai
 });
 
 test("authenticated runtime resolver isolates users and workspaces using verified claims", async () => {
-  const registry = new WorkspaceRuntimeRegistry({ maxActiveRuntimes: 3 });
+  const registry = new WorkspaceRuntimeRegistry({ maxActiveRuntimes: 3, createRuntime: (identity) => new WorkspaceRuntime({ ...identity, display: ":104" }) });
   const resolveRuntime = createAuthenticatedRuntimeResolver(registry);
 
   const first = resolveRuntime(context({ userId: "user-1", workspaceId: "workspace-1" }));
