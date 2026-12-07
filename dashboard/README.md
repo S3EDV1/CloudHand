@@ -32,6 +32,9 @@ The layout adapts across desktop, tablet, and phone widths. On tablet and phone,
 The dashboard calls the existing same-origin endpoints:
 
 - `GET /api/me`
+- `GET /api/activity` (latest 50 audit events for the signed-in user)
+- `GET /api/sessions` (active sessions; token hashes are never returned)
+- `POST /api/sessions/revoke-others` (revokes every other session; requires same-origin request)
 - `GET /api/github/accounts/:accountId/repositories`
 - `GET /api/github/accounts/:accountId/codespaces?page=1`
 - `POST /api/github/accounts/:accountId/codespaces`
