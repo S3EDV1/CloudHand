@@ -66,13 +66,16 @@ test("request-scoped runtime resolution cannot be configured without FastMCP aut
 });
 
 test("viewer members can read a workspace but cannot control it", async () => {
+  let sharedRuntimeClosed = false;
   const sharedRuntime = {
     identity: { workspaceId: "role-workspace" },
     browser: {
       readPageState: async () => ({ url: "https://example.com/", title: "Workspace" }),
       openPage: async (url: string) => url,
     },
-    close: async () => undefined,
+    get isClosed() { return sharedRuntimeClosed; },
+    get isClosing() { return false; },
+    close: async () => { sharedRuntimeClosed = true; },
   } as unknown as WorkspaceRuntime;
   const registry = new WorkspaceRuntimeRegistry({ createRuntime: () => sharedRuntime });
   const roles = new Map([["viewer-1", "viewer"], ["editor-1", "editor"]]);
@@ -118,10 +121,13 @@ test("viewer members can read a workspace but cannot control it", async () => {
 
 test("MCP tool calls resolve one shared workspace runtime for authorized members", async () => {
   const seenUsers: string[] = [];
+  let sharedRuntimeClosed = false;
   const sharedRuntime = {
     identity: { workspaceId: "shared-workspace" },
     browser: { openPage: async () => "shared-workspace-runtime" },
-    close: async () => undefined,
+    get isClosed() { return sharedRuntimeClosed; },
+    get isClosing() { return false; },
+    close: async () => { sharedRuntimeClosed = true; },
   } as unknown as WorkspaceRuntime;
   const registry = new WorkspaceRuntimeRegistry({
     createRuntime: () => sharedRuntime,
