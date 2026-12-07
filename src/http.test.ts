@@ -145,9 +145,10 @@ test("Node HTTP adapter forwards an authenticated MCP initialize request", async
   process.env.MOUSECLICK_MCP_TOKEN_EXPIRES_AT = String(Math.floor(Date.now() / 1000) + 3600);
   process.env.MOUSECLICK_MCP_ALLOWED_ORIGINS = "https://client.example.test";
 
-  const app = await createNodeMcpHttpServer();
+  let app: Awaited<ReturnType<typeof createNodeMcpHttpServer>> | undefined;
   try {
-    await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+    app = await createNodeMcpHttpServer();
+    await new Promise((resolve) => app!.server.listen(0, "127.0.0.1", resolve));
     const address = app.server.address();
     assert.ok(address && typeof address === "object");
     const response = await fetch(`http://127.0.0.1:${address.port}/mcp`, {
@@ -172,7 +173,7 @@ test("Node HTTP adapter forwards an authenticated MCP initialize request", async
     });
     assert.equal(response.status, 200);
   } finally {
-    await app.close();
+    if (app) await app.close();
     for (const name of names) {
       const value = previous.get(name);
       if (value === undefined) delete process.env[name];
