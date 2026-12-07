@@ -4,13 +4,6 @@ import {
   type WorkspaceRuntime,
 } from "./workspace-runtime.js";
 
-export type WorkspaceAuthorizer = (
-  context: McpContext,
-  userId: string,
-  workspaceId: string,
-  permission: WorkspacePermission,
-) => boolean | Promise<boolean>;
-
 export function createAuthenticatedRuntimeResolver(
   registry: WorkspaceRuntimeRegistry,
 ): (context: McpContext) => Promise<WorkspaceRuntime> {
