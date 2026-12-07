@@ -43,6 +43,6 @@ The dashboard calls the existing same-origin endpoints:
 - `DELETE /api/github/accounts/:accountId`
 - `GET /auth/github/start` and `GET /auth/github/start?mode=link`
 
-For live use, route `/api/*` and `/auth/*` through a same-origin HTTPS reverse proxy to the portable Node control plane. Set the backend `APP_BASE_URL` to the public dashboard origin so OAuth callbacks, redirects, cookies, and same-origin mutation checks remain aligned. Do not expose GitHub credentials in browser JavaScript or static environment files.
+The portable Node host now serves the dashboard at `/` and routes `/api/*` and `/auth/*` through the same origin automatically. Set `APP_BASE_URL` to that public HTTPS origin so OAuth callbacks, redirects, cookies, and same-origin mutation checks remain aligned. Do not expose GitHub credentials in browser JavaScript or static environment files.
 
-The Vercel preview is a visual and interaction review environment until a trusted backend origin and GitHub App callback are configured. Sample data is not live account data.
+If the dashboard is hosted separately (for example, the static Vercel preview), route `/api/*` and `/auth/*` through a same-origin HTTPS reverse proxy to the portable Node control plane. The Vercel preview remains static and is not connected to a live backend; sample data is not live account data.
