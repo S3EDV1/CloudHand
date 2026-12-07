@@ -4,6 +4,7 @@ const MAX_DISCOVERED_TOOLS = 40;
 const MAX_TOOL_DESCRIPTION_LENGTH = 2_048;
 const MAX_TOOL_TITLE_LENGTH = 256;
 const MAX_SCHEMA_BYTES = 16_384;
+const MAX_TOTAL_METADATA_BYTES = 128 * 1_024;
 
 export type WebMcpToolMetadata = {
   name: string;
@@ -71,7 +72,7 @@ export function normalizeDiscoveredTools(raw: unknown, pageUrl: string): WebMcpT
   }
 
   const seenNames = new Set<string>();
-  return raw.map((candidate, index) => {
+  const normalized = raw.map((candidate, index) => {
     if (!isRecord(candidate)) throw new Error(`WebMCP tool ${index} has invalid metadata.`);
 
     const name = candidate.name;
@@ -94,6 +95,7 @@ export function normalizeDiscoveredTools(raw: unknown, pageUrl: string): WebMcpT
     } catch {
       throw new Error(`WebMCP tool ${name} has an invalid origin.`);
     }
+    if (originValue !== toolOrigin) throw new Error(`WebMCP tool ${name} origin is not canonical.`);
     if (toolOrigin !== activeUrl.origin) {
       throw new Error(`WebMCP tool ${name} origin does not match the active page origin.`);
     }
@@ -121,6 +123,12 @@ export function normalizeDiscoveredTools(raw: unknown, pageUrl: string): WebMcpT
       },
     };
   });
+
+  const totalBytes = new TextEncoder().encode(JSON.stringify(normalized)).byteLength;
+  if (totalBytes > MAX_TOTAL_METADATA_BYTES) {
+    throw new Error("WebMCP total metadata exceeds the size limit.");
+  }
+  return normalized;
 }
 
 export async function discoverWebMcpToolsFromPage(page: Page): Promise<WebMcpDiscovery> {
@@ -145,10 +153,10 @@ export async function discoverWebMcpToolsFromPage(page: Page): Promise<WebMcpDis
     };
   }
 
-  const raw = await page.evaluate(async () => {
+  const raw = await page.evaluate(async (limits) => {
     type PageTool = {
       name: string;
-      title?: string;
+      title?: string | null;
       description: string;
       origin: string;
       inputSchema?: unknown;
@@ -160,7 +168,9 @@ export async function discoverWebMcpToolsFromPage(page: Page): Promise<WebMcpDis
     if (!modelContext || typeof modelContext.getTools !== "function") return null;
 
     const tools = await modelContext.getTools();
-    return tools.map((tool) => ({
+    if (tools.length > limits.maxTools) return { tooManyTools: true };
+
+    const result = tools.map((tool) => ({
       name: tool.name,
       title: tool.title,
       description: tool.description,
@@ -169,7 +179,10 @@ export async function discoverWebMcpToolsFromPage(page: Page): Promise<WebMcpDis
       outputSchema: tool.outputSchema,
       annotations: tool.annotations,
     }));
-  });
+    const metadataBytes = new TextEncoder().encode(JSON.stringify(result)).byteLength;
+    if (metadataBytes > limits.maxTotalBytes) throw new Error("WebMCP total metadata exceeds the size limit.");
+    return result;
+  }, { maxTools: MAX_DISCOVERED_TOOLS, maxTotalBytes: MAX_TOTAL_METADATA_BYTES });
 
   if (raw === null) {
     return {
@@ -178,6 +191,10 @@ export async function discoverWebMcpToolsFromPage(page: Page): Promise<WebMcpDis
       tools: [],
       notice: "This browser or page does not expose the WebMCP API. Existing Playwright controls remain available.",
     };
+  }
+
+  if (isRecord(raw) && raw.tooManyTools === true) {
+    throw new Error(`WebMCP returned more than the maximum of ${MAX_DISCOVERED_TOOLS} tools.`);
   }
 
   return {
