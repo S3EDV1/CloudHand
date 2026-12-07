@@ -5,8 +5,8 @@ import { WorkspaceRuntime } from "./runtime/workspace-runtime.js";
 import { createMouseClickServer } from "./server.js";
 
 test("MouseClick factory creates distinct FastMCP server and workspace runtime objects", async () => {
-  const firstRuntime = new WorkspaceRuntime({ userId: "test-user", workspaceId: "first" });
-  const secondRuntime = new WorkspaceRuntime({ userId: "test-user", workspaceId: "second" });
+  const firstRuntime = new WorkspaceRuntime({ userId: "test-user", workspaceId: "first", display: ":1" });
+  const secondRuntime = new WorkspaceRuntime({ userId: "test-user", workspaceId: "second", display: ":2" });
   const first = createMouseClickServer({ runtime: firstRuntime });
   const second = createMouseClickServer({ runtime: secondRuntime });
 
@@ -25,7 +25,7 @@ test("MouseClick factory creates distinct FastMCP server and workspace runtime o
 });
 
 test("FastMCP server registers the complete browser and desktop tool contract", async () => {
-  const runtime = new WorkspaceRuntime({ userId: "test-user", workspaceId: "test-workspace" });
+  const runtime = new WorkspaceRuntime({ userId: "test-user", workspaceId: "test-workspace", display: ":3" });
   const server = createMouseClickServer({ runtime });
   try {
     const registeredTools = Reflect.get(server, "_tools") as Map<string, unknown>;
