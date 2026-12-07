@@ -42,7 +42,7 @@ RUN apt-get update \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-COPY start-desktop.sh /usr/local/bin/cloudhand-start-desktop
+COPY .devcontainer/start-desktop.sh /usr/local/bin/cloudhand-start-desktop
 RUN chmod +x /usr/local/bin/cloudhand-start-desktop
 
 USER node
