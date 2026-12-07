@@ -28,7 +28,7 @@ const SESSION_COOKIE = "__Host-mouseclick_session";
 const OAUTH_COOKIE_PREFIX = "__Host-mouseclick_oauth_";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 const OAUTH_TTL_SECONDS = 10 * 60;
-const GITHUB_API_VERSION = "2022-11-28";
+const GITHUB_API_VERSION = "2026-03-10";
 
 function toBase64Url(bytes: Uint8Array): string {
   let binary = "";
