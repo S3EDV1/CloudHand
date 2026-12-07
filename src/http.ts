@@ -1,0 +1,270 @@
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { Readable } from "node:stream";
+import { timingSafeEqual } from "node:crypto";
+import {
+  createMcpHandler,
+  OAuthError,
+  OAuthErrorCode,
+  requireBearerAuth,
+  type McpServer,
+  type OAuthTokenVerifier,
+} from "@modelcontextprotocol/server";
+import { createMouseClickServer } from "./server.js";
+
+const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
+const DEFAULT_REQUESTS_PER_MINUTE = 120;
+const HOP_BY_HOP_HEADERS = new Set([
+  "connection",
+  "keep-alive",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "te",
+  "trailer",
+  "transfer-encoding",
+  "upgrade",
+]);
+
+export interface AuthenticatedMcpHandlerOptions {
+  token: string;
+  expiresAt: number;
+  allowedHost: string;
+  allowedOrigins?: string[];
+  maxBodyBytes?: number;
+  maxRequestsPerMinute?: number;
+  serverFactory?: () => McpServer;
+}
+
+export interface AuthenticatedMcpHandler {
+  fetch(request: Request): Promise<Response>;
+  close(): Promise<void>;
+}
+
+function constantTimeTokenMatch(expected: string, actual: string): boolean {
+  const expectedBytes = Buffer.from(expected);
+  const actualBytes = Buffer.from(actual);
+  return expectedBytes.length === actualBytes.length && timingSafeEqual(expectedBytes, actualBytes);
+}
+
+async function exceedsBodyLimit(request: Request, limit: number): Promise<boolean> {
+  const contentLength = Number(request.headers.get("content-length") ?? 0);
+  if (Number.isFinite(contentLength) && contentLength > limit) return true;
+  if (!request.body) return false;
+
+  const reader = request.clone().body?.getReader();
+  if (!reader) return false;
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return false;
+      size += value.byteLength;
+      if (size > limit) {
+        await reader.cancel();
+        return true;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+export async function createAuthenticatedMcpHandler(
+  options: AuthenticatedMcpHandlerOptions,
+): Promise<AuthenticatedMcpHandler> {
+  if (options.token.length < 43) throw new Error("MOUSECLICK_MCP_TOKEN must contain at least 32 random bytes.");
+  if (!Number.isSafeInteger(options.expiresAt) || options.expiresAt <= 0) {
+    throw new Error("MOUSECLICK_MCP_TOKEN_EXPIRES_AT must be a Unix timestamp in seconds.");
+  }
+  if (!options.allowedHost.trim()) throw new Error("MOUSECLICK_MCP_PUBLIC_ORIGIN must include a host.");
+
+  const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
+  const requestsPerMinute = options.maxRequestsPerMinute ?? DEFAULT_REQUESTS_PER_MINUTE;
+  if (!Number.isSafeInteger(maxBodyBytes) || maxBodyBytes < 1) throw new Error("maxBodyBytes must be a positive integer.");
+  if (!Number.isSafeInteger(requestsPerMinute) || requestsPerMinute < 1) throw new Error("maxRequestsPerMinute must be a positive integer.");
+
+  const verifier: OAuthTokenVerifier = {
+    async verifyAccessToken(token) {
+      if (!constantTimeTokenMatch(options.token, token)) {
+        throw new OAuthError(OAuthErrorCode.InvalidToken, "Invalid access token.");
+      }
+      return {
+        token,
+        clientId: "mouseclick-workspace",
+        scopes: ["mcp"],
+        expiresAt: options.expiresAt,
+      };
+    },
+  };
+  const authenticate = requireBearerAuth({ verifier, requiredScopes: ["mcp"] });
+  const handler = createMcpHandler(options.serverFactory ?? createMouseClickServer);
+  let windowStart = Math.floor(Date.now() / 60_000);
+  let requestCount = 0;
+
+  return {
+    async fetch(request) {
+      const url = new URL(request.url);
+      if (url.pathname !== "/mcp") return new Response("Not found.", { status: 404 });
+      if (!["GET", "POST", "DELETE"].includes(request.method)) {
+        return new Response("Method not allowed.", { status: 405, headers: { Allow: "GET, POST, DELETE" } });
+      }
+
+      const host = request.headers.get("host")?.toLowerCase();
+      if (!host || host !== options.allowedHost.toLowerCase()) {
+        return new Response("Forbidden host.", { status: 403 });
+      }
+      const origin = request.headers.get("origin");
+      if (origin && !(options.allowedOrigins ?? []).includes(origin)) {
+        return new Response("Forbidden origin.", { status: 403 });
+      }
+
+      const currentWindow = Math.floor(Date.now() / 60_000);
+      if (currentWindow !== windowStart) {
+        windowStart = currentWindow;
+        requestCount = 0;
+      }
+      requestCount += 1;
+      if (requestCount > requestsPerMinute) {
+        return new Response("Too many requests.", {
+          status: 429,
+          headers: { "Cache-Control": "no-store", "Retry-After": "60" },
+        });
+      }
+
+      const authInfo = await authenticate(request);
+      if (authInfo instanceof Response) return authInfo;
+      if (request.method === "POST" && await exceedsBodyLimit(request, maxBodyBytes)) {
+        return new Response("Request body too large.", { status: 413 });
+      }
+      return handler.fetch(request, { authInfo });
+    },
+    close() {
+      return handler.close();
+    },
+  };
+}
+
+function requiredEnv(name: string): string {
+  const value = process.env[name]?.trim();
+  if (!value) throw new Error(`Missing required environment variable: ${name}`);
+  return value;
+}
+
+async function readNodeBody(request: IncomingMessage, limit: number): Promise<Buffer | undefined> {
+  if (request.method === "GET" || request.method === "HEAD") return undefined;
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += buffer.byteLength;
+    if (size > limit) throw Object.assign(new Error("Request body too large."), { statusCode: 413 });
+    chunks.push(buffer);
+  }
+  return Buffer.concat(chunks);
+}
+
+function toWebHeaders(request: IncomingMessage): Headers {
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(request.headers)) {
+    if (value === undefined || HOP_BY_HOP_HEADERS.has(name.toLowerCase())) continue;
+    if (Array.isArray(value)) {
+      for (const item of value) headers.append(name, item);
+    } else {
+      headers.set(name, value);
+    }
+  }
+  return headers;
+}
+
+async function writeWebResponse(response: Response, nodeResponse: ServerResponse): Promise<void> {
+  nodeResponse.statusCode = response.status;
+  for (const [name, value] of response.headers) nodeResponse.setHeader(name, value);
+  if (!response.body) {
+    nodeResponse.end();
+    return;
+  }
+  Readable.fromWeb(response.body as import("node:stream/web").ReadableStream).pipe(nodeResponse);
+}
+
+export async function createNodeMcpHttpServer() {
+  const publicOrigin = requiredEnv("MOUSECLICK_MCP_PUBLIC_ORIGIN");
+  const parsedOrigin = new URL(publicOrigin);
+  if ((parsedOrigin.protocol !== "https:" && parsedOrigin.hostname !== "localhost") ||
+      parsedOrigin.pathname !== "/" || parsedOrigin.username || parsedOrigin.password ||
+      parsedOrigin.search || parsedOrigin.hash) {
+    throw new Error("MOUSECLICK_MCP_PUBLIC_ORIGIN must be a clean HTTPS origin (localhost is allowed for development).");
+  }
+
+  const token = requiredEnv("MOUSECLICK_MCP_TOKEN");
+  const expiresAt = Number(requiredEnv("MOUSECLICK_MCP_TOKEN_EXPIRES_AT"));
+  const allowedOrigins = (process.env.MOUSECLICK_MCP_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  const maxBodyBytes = DEFAULT_MAX_BODY_BYTES;
+  const handler = await createAuthenticatedMcpHandler({
+    token,
+    expiresAt,
+    allowedHost: parsedOrigin.host,
+    allowedOrigins,
+    maxBodyBytes,
+  });
+
+  const server = createServer((request, response) => {
+    void (async () => {
+      try {
+        const body = await readNodeBody(request, maxBodyBytes);
+        const headers = toWebHeaders(request);
+        const incomingHost = request.headers.host ?? "";
+        headers.set("host", incomingHost);
+        const webRequest = new Request(new URL(request.url ?? "/", publicOrigin), {
+          method: request.method ?? "GET",
+          headers,
+          ...(body?.byteLength ? { body } : {}),
+        });
+        await writeWebResponse(await handler.fetch(webRequest), response);
+      } catch (error) {
+        const statusCode = Number.isInteger((error as { statusCode?: number }).statusCode)
+          ? (error as { statusCode: number }).statusCode
+          : 500;
+        response.statusCode = statusCode;
+        response.setHeader("Content-Type", "application/json; charset=utf-8");
+        response.setHeader("Cache-Control", "no-store");
+        response.end(JSON.stringify({
+          error: statusCode === 413 ? "Request body too large." : "Internal server error.",
+        }));
+        if (statusCode === 500) process.stderr.write("MouseClick remote MCP request failed.\n");
+      }
+    })();
+  });
+
+  return {
+    server,
+    close: async () => {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => error ? reject(error) : resolve());
+      });
+      await handler.close();
+    },
+  };
+}
+
+const isMain = process.argv[1] && process.argv[1].endsWith("/http.js");
+if (isMain) {
+  try {
+    const app = await createNodeMcpHttpServer();
+    const host = process.env.HOST ?? "127.0.0.1";
+    const port = Number(process.env.PORT ?? "8788");
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new Error("PORT must be an integer between 1 and 65535.");
+    }
+    app.server.listen(port, host, () => {
+      process.stdout.write(`MouseClick authenticated MCP listening on ${host}:${port}\n`);
+    });
+    const shutdown = () => app.close().then(() => process.exit(0)).catch(() => process.exit(1));
+    process.once("SIGINT", shutdown);
+    process.once("SIGTERM", shutdown);
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : "Failed to start MouseClick remote MCP."}\n`);
+    process.exitCode = 1;
+  }
+}
