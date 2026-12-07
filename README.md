@@ -64,7 +64,7 @@ Dashboard WebMCP tools are intended for browser-integrated or in-page agents in 
 
 MouseClick uses native `document.modelContext` when the active browser page exposes it. The dashboard registers a small set of read-only tools only after a live GitHub-backed sign-in; preview/demo data is never exposed. The workspace MCP server can discover tools announced by the active website through `browser_discover_webmcp_tools`, but discovery does not execute them.
 
-WebMCP is an experimental Community Group draft, not a W3C Standard, and browser support is not universal. When the API is unavailable, the existing Playwright and desktop controls remain available. Website-provided tool names, descriptions, schemas, annotations, and results are untrusted. External tool execution remains disabled until MouseClick has a trusted user-confirmation flow; website tools cannot access MouseClick account or workspace management APIs.
+WebMCP is an experimental Community Group draft, not a W3C Standard, and browser support is not universal. When the API is unavailable, the existing Playwright and desktop controls remain available. Website-provided tool names, descriptions, schemas, annotations, and results are untrusted. Every external website tool execution will require a trusted one-time MouseClick confirmation; site-provided annotations never bypass approval. Execution remains disabled until that confirmation flow exists; website tools cannot access MouseClick account or workspace management APIs.
 
 ## Current browser and desktop tools
 
