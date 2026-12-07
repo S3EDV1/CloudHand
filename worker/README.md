@@ -1,6 +1,6 @@
 # MouseClick control plane
 
-The GitHub authentication and Codespaces API control plane can run on a regular Node.js host. Cloudflare Workers are not required.
+The GitHub authentication and Codespaces API control plane can run on a regular Node.js host. Cloudflare Workers are optional; the self-hosted Node host uses the same route implementation with built-in SQLite.
 
 ## Requirements
 
@@ -21,7 +21,7 @@ Set these environment variables in the host's secret manager or shell. Do not co
 - `HOST`: optional bind address (default: `127.0.0.1`).
 - `PORT`: optional port (default: `8787`).
 
-The GitHub App callback URL must be exactly `APP_BASE_URL/auth/github/callback`. Configure the GitHub App user authorization flow and only the repository/Codespaces permissions the user needs.
+The GitHub App callback URL must be exactly `APP_BASE_URL/auth/github/callback`. Configure the GitHub App user authorization flow and only the repository/Codespaces permissions the user needs. The authorization request asks for `offline_access` so GitHub issues expiring user access and refresh tokens; this parameter does not grant extra GitHub permissions.
 
 ## Run
 
@@ -31,12 +31,40 @@ npm run build:control-plane
 npm run start:control-plane
 ```
 
-The server applies the existing SQL migration on startup, enables SQLite foreign keys and WAL, and restricts the database file permissions where supported. Back up the database and encryption key separately. Losing the encryption key makes stored GitHub tokens unrecoverable.
+The server applies all numbered SQL migrations on startup, enables SQLite foreign keys and WAL, and restricts the database file permissions where supported. Back up the database and encryption key separately. Losing the encryption key makes stored GitHub tokens unrecoverable.
+
+## Implemented controls
+
+- GitHub App OAuth uses PKCE S256, random single-use state, a short-lived OAuth transaction, and a browser-binding cookie.
+- Session cookies are HttpOnly, Secure, SameSite=Lax; session tokens are stored as SHA-256 hashes.
+- GitHub access and refresh tokens are encrypted at rest with AES-256-GCM.
+- Expired user access tokens are refreshed before GitHub API calls. GitHub's refresh response rotates both tokens, and the database update uses a conditional compare-and-swap.
+- Account unlinking requests GitHub grant revocation before deleting the local linked-account record.
+- Codespaces create/start/stop/delete operations require a same-origin request. Codespaces creation validates fields and limits the request body to 8 KB while streaming.
+- Persistent fixed-window rate limits apply to authenticated GitHub account reads (120/minute), Codespaces creation (5/minute), Codespaces state changes (10/minute), and account unlink attempts (5/minute).
+- Successful Codespaces mutations and account unlinking write audit events without recording tokens or request bodies.
+
+## Remaining security and production gates
+
+This implementation is not yet production-ready. CI tests and the local desktop/noVNC smoke test do not replace live integration tests.
+
+- Live GitHub App OAuth, expiring-token issuance, refresh-token rotation, and grant revocation have not been tested against a configured GitHub App.
+- Refresh-token rotation still needs a live multi-instance concurrency test. A concurrent request may briefly fail if it tries the old refresh token before the winning request commits the rotated token.
+- Per-user/account rate limits do not protect unauthenticated OAuth start/callback endpoints by source IP. Add deployment-level rate limiting at a trusted reverse proxy or edge before public exposure.
+- Rate-limit buckets and audit events need bounded retention and cleanup.
+- Audit events do not yet have a user-facing history endpoint or dashboard view.
+- There is no GitHub App authorization-revocation webhook handler yet.
+- Session management supports logging out the current session; listing and revoking all sessions remains future work.
+- Cross-tenant authorization, multiple real GitHub accounts, and real Codespaces billing/lifecycle need end-to-end verification.
+- Remote MCP transport, authenticated desktop viewer, and team workspace authorization are not implemented yet.
 
 ## Deployment notes
 
-This host is intentionally a normal long-running Node.js process, not an edge/serverless function. Put it behind HTTPS, preserve the SQLite file across restarts, restrict network access to the process, and do not expose the unauthenticated MCP stdio process over the network. The current remote MCP transport, authenticated desktop viewer, rate limits, token refresh/revocation, unlink-account flow, audit log, and team workspace authorization are not implemented by this host yet.
+This host is intentionally a normal long-running Node.js process, not an edge/serverless function. Put it behind HTTPS, preserve the SQLite file across restarts, restrict network access to the process, and do not expose the unauthenticated MCP stdio process over the network. For Cloudflare, apply the matching D1 migrations and keep the Worker secrets in the platform secret store.
 
 ## Validation
 
-`npm run build:control-plane` type-checks and builds the Worker-compatible routes for Node. `npm run test:control-plane` runs a local SQLite migration and HTTP smoke test without contacting GitHub or creating a Codespace.
+- `npm run build:control-plane` builds the portable control-plane code.
+- `npm run test:control-plane` runs local SQLite migration and HTTP smoke tests without contacting GitHub or creating a Codespace.
+- `npx tsx --test worker/src/index.test.ts` runs Worker security primitive and route tests.
+- The repository CI also runs MCP/desktop tests, builds the Codespaces container, and smoke-tests protected desktop/noVNC startup.
