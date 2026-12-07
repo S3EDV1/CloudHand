@@ -32,7 +32,7 @@ Receives the same workspace queue and an explicit display provider. Every `execF
 
 ### WorkspaceRuntime
 
-Owns one `OperationQueue`, one `BrowserSession`, and one `DesktopSession`. It exposes immutable workspace identity and deterministic `close()`. The display provider is resolved once a non-empty display becomes available, so a workspace can be created before its virtual display has finished starting.
+Owns one `OperationQueue`, one `BrowserSession`, and one `DesktopSession`. It exposes immutable workspace identity and deterministic `close()`. The display provider is resolved once a non-empty display becomes available, so a workspace can be created before its virtual display has finished starting. Its optional `closeDisplay` callback stops host-provisioned X11/VNC resources after queued work and browser shutdown finish.
 
 ### WorkspaceRuntimeRegistry
 
@@ -40,7 +40,7 @@ Maps a server-owned `workspaceId` to one runtime. It:
 - requires an injected runtime factory;
 - rejects blank workspace IDs;
 - returns the same runtime for all authorized members of that workspace;
-- supports explicit close by workspace stop/deletion;
+- supports explicit close by workspace stop/deletion and waits for display teardown before allowing replacement;
 - has a configurable active-runtime limit and fails closed at capacity;
 - never closes a shared runtime merely because one user loses membership.
 
