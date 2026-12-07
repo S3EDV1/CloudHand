@@ -144,10 +144,11 @@ export async function createAuthenticatedMcpHandler(
     ...(options.tokenClaims ?? {}),
     ...(!options.tokenClaims?.workspaceId ? { workspaceId: "single-workspace-preview" } : {}),
   };
-  if (typeof verifiedClaims.workspaceId !== "string" || !verifiedClaims.workspaceId.trim()) {
+  const claimWorkspaceId = verifiedClaims.workspaceId;
+  if (typeof claimWorkspaceId !== "string" || !claimWorkspaceId.trim()) {
     throw new Error("Verified MCP token claims must include a non-empty workspaceId.");
   }
-  const runtimeWorkspaceId = verifiedClaims.workspaceId;
+  const runtimeWorkspaceId = claimWorkspaceId;
   if (options.runtime && options.runtime.identity.workspaceId !== runtimeWorkspaceId) {
     throw new Error("Provided workspace runtime does not match the verified token workspaceId.");
   }
