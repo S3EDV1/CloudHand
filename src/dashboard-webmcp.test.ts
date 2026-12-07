@@ -24,7 +24,7 @@ function createHarness(supported = true) {
         },
       }
     : undefined;
-  const window = {} as { MouseClickWebMCP: { sync: (snapshot: { mode: string; accounts: unknown[]; workspaces: unknown[] }) => void } };
+  const window = {} as { MouseClickWebMCP: { sync: (snapshot: { mode: string; userId?: string; accounts: unknown[]; workspaces: unknown[]; validateSession?: (expectedUserId: string) => Promise<boolean> }) => void } };
   runInNewContext(source, {
     window,
     document: { modelContext },
@@ -38,6 +38,8 @@ test("dashboard WebMCP registers read-only tools only for authenticated live dat
   const harness = createHarness();
   harness.sync({
     mode: "live",
+    userId: "user-1",
+    validateSession: async (expectedUserId) => expectedUserId === "user-1",
     accounts: [
       { id: "gh-1", login: "owner", primary: true, accessToken: "must-not-leak" },
       { id: "gh-2", login: "linked", primary: false, refreshToken: "must-not-leak" },
@@ -86,7 +88,7 @@ test("dashboard WebMCP registers read-only tools only for authenticated live dat
 
 test("dashboard WebMCP unregisters tools when live authentication is lost", () => {
   const harness = createHarness();
-  harness.sync({ mode: "live", accounts: [{ id: "gh-1", login: "owner" }], workspaces: [] });
+  harness.sync({ mode: "live", userId: "user-1", validateSession: async () => true, accounts: [{ id: "gh-1", login: "owner" }], workspaces: [] });
   assert.equal(harness.registered.size, 3);
 
   harness.sync({ mode: "auth", accounts: [], workspaces: [] });
@@ -103,5 +105,27 @@ test("dashboard WebMCP never exposes demo or preview data", () => {
 test("dashboard WebMCP degrades safely when the browser API is unavailable", () => {
   const harness = createHarness(false);
   assert.doesNotThrow(() => harness.sync({ mode: "live", accounts: [], workspaces: [] }));
+  assert.equal(harness.registered.size, 0);
+});
+
+test("dashboard WebMCP refuses to register without a user-bound session validator", () => {
+  const harness = createHarness();
+  harness.sync({ mode: "live", userId: "user-1", accounts: [{ id: "gh-1", login: "owner" }], workspaces: [] });
+  assert.equal(harness.registered.size, 0);
+});
+
+test("dashboard WebMCP invalidates tools when the current user session changes", async () => {
+  const harness = createHarness();
+  harness.sync({
+    mode: "live",
+    userId: "user-1",
+    validateSession: async () => false,
+    accounts: [{ id: "gh-1", login: "owner" }],
+    workspaces: [],
+  });
+
+  const tool = harness.registered.get("mouseclick_get_overview");
+  if (!tool) throw new Error("Overview WebMCP tool was not registered");
+  await assert.rejects(tool.execute({}), /authentication changed/i);
   assert.equal(harness.registered.size, 0);
 });
