@@ -1,12 +1,13 @@
 # Security policy
 
-CloudHand can interact with websites and may eventually control a full virtual desktop. Treat it as a high-privilege automation system.
+MouseClick can interact with websites and control a virtual desktop. Treat it as a high-privilege automation system.
 
 ## Current limitations
 
-- The URL validator blocks common local and private IPv4 ranges, localhost names, and selected IPv6 local prefixes.
-- This is not a complete network isolation boundary. DNS rebinding, IPv4-mapped IPv6, redirects, proxy behavior, and browser vulnerabilities are not fully addressed yet.
-- The prototype is intended for a single trusted user in a private Codespace. Do not deploy it as a public multi-user service.
+- The URL policy rejects common non-public IPv4 and IPv6 literals, local hostnames, and embedded URL credentials.
+- Browser requests are intercepted so redirects and subresource requests are checked by the same URL policy.
+- This is defense in depth, not a complete network isolation boundary. Hostnames that resolve to private IP addresses, DNS rebinding, proxy behavior, browser vulnerabilities, and container-level egress are not fully addressed yet.
+- The current prototype is intended for one trusted user in a private Codespace. Do not deploy it as a public multi-user service.
 - Browser actions can submit forms or change remote account state. Review actions carefully.
 - The server does not provide a general-purpose shell command tool.
 
@@ -15,7 +16,7 @@ CloudHand can interact with websites and may eventually control a full virtual d
 - Keep forwarded Codespaces ports private.
 - Never expose VNC without authentication.
 - Never commit `.env`, browser profiles, cookies, access tokens, or credentials.
-- Use a separate browser profile for CloudHand.
+- Use a separate browser profile for MouseClick.
 - Do not store payment credentials or sensitive personal data in the prototype.
 - Stop the Codespace when it is not in use.
 
