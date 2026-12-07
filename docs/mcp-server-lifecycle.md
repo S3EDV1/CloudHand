@@ -1,32 +1,49 @@
 # MCP server lifecycle and workspace isolation
 
-## Current runtime
+## Current runtime model
 
-The MCP server exposes browser and virtual-desktop tools. The browser session, desktop operation lock, and virtual display are process-local resources. They are not currently partitioned by MCP client identity.
+The FastMCP server exposes browser and virtual-desktop tools. The current redesign separates server construction from runtime ownership:
 
-The supported isolation boundary for the current implementation is therefore **one MouseClick MCP process per Codespace/workspace**. Do not run multiple unrelated workspaces inside one MCP process and do not expose the stdio process through a shared network listener.
+- `WorkspaceRuntime` owns one Playwright browser session, one desktop adapter, and one shared FIFO operation queue.
+- `WorkspaceRuntimeRegistry` resolves a runtime by the verified `(userId, workspaceId)` pair and supports per-workspace or per-user cleanup.
+- Browser and desktop operations for one workspace serialize together; separate runtimes have separate browser instances and queues.
+- A runtime requires an explicit display provider. The registry requires an injected runtime factory so the host must assign a distinct X11 display to every workspace. It deliberately has no unsafe default factory that could make two users control the same `DISPLAY`.
+- `createAuthenticatedRuntimeResolver` requires verified MCP authentication, the `mcp` scope, and non-empty `userId` and `workspaceId` claims.
 
-Multiple authorized clients may connect to the same workspace only when the workspace is intentionally shared with them. They will operate the same browser and desktop session.
+The local stdio entrypoint and private HTTP preview each inject one explicit local runtime. The preview token is fixed and single-workspace; it does not currently provide per-user identity claims. The runtime registry is a code-level isolation primitive, not a Codespaces provisioner.
 
-## Code structure
+## What is not implemented yet
 
-- `src/server.ts` exports `createMouseClickServer()` and registers the existing tools.
-- `src/index.ts` is the local stdio entry point and connects one server instance to `StdioServerTransport`.
-- The factory creates a new MCP protocol server object. It does not create a new browser, desktop display, or operation lock; those remain workspace-process resources.
+- Provisioning and lifecycle management for a distinct Codespace/desktop process and X11 display per workspace.
+- A multi-user credential issuer that binds signed or opaque credentials to user, project, workspace, expiry, and scopes.
+- Server-side project membership and role checks on every request.
+- Revocation wiring that closes a runtime when a GitHub account, workspace, or membership is revoked.
+- An authenticated live viewer and screenshot evidence history.
 
-## Remote transport gate
+Until these exist and are tested together, the HTTP preview must remain private and single-workspace. Do not expose it as a public multi-user service.
 
-Do not expose Streamable HTTP until all of these are implemented and tested:
+## Required isolation invariants
 
-1. Authenticate every request with a revocable credential; never trust a caller-provided user or workspace ID.
-2. Bind the credential to one MouseClick user, one GitHub account, one Codespace/workspace, and explicit scopes.
-3. Verify workspace membership and credential revocation on every request, or use short-lived signed credentials with a tested revocation strategy.
-4. Ensure the MCP process serving the request is the agent assigned to that exact workspace.
-5. Enforce request origin/host protections, body limits, rate limits, and bounded session/resource use.
-6. Prove with integration tests that credentials for workspace A cannot invoke tools in workspace B.
+1. Never trust a caller-supplied user or workspace ID. Resolve identity from verified token claims.
+2. A runtime factory must assign a unique display and isolated desktop process to each workspace; never fall back to a shared process-wide `DISPLAY` for registry-managed runtimes.
+3. A browser page, URL, WebMCP tool definition, or MCP tool argument cannot select or override the authenticated runtime.
+4. A workspace runtime owns its browser, desktop adapter, display provider, and operation queue.
+5. Workspace close waits for in-flight operations, rejects new work, and closes browser resources.
+6. Different users with the same workspace identifier must never resolve to the same runtime.
+7. Capacity limits fail closed instead of reusing another workspace's runtime.
 
-The official MCP SDK's HTTP handler is stateless by default and passes authentication information through; it does not authenticate tokens itself. Authentication must happen before dispatch. See the official [HTTP serving guide](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/docs/serving/http.md).
+## FastMCP integration
 
-## What this change does not claim
+`createMouseClickServer` receives either one explicit local runtime or a runtime resolver. Every browser/desktop tool calls that resolver from the current FastMCP request context; no tool accepts a user/workspace ID as an authorization input.
 
-This refactor does not add an HTTP endpoint, bearer-token issuance, Codespace agent provisioning, multi-tenant process isolation, or a live authenticated desktop viewer. It only separates MCP server construction from the stdio transport so a later transport can be added without duplicating tool registration.
+The private HTTP preview can be configured with trusted token claims for a single runtime. This is not a multi-user token issuer. A future host must supply a real verifier and a registry whose runtime factory provisions isolated Codespaces/displays.
+
+## Verification required before accepting this phase
+
+- Two workspaces receive different browser objects, operation queues, and X11 displays.
+- Browser and desktop operations serialize within one workspace but can proceed independently across workspaces.
+- A failed operation releases the queue.
+- Runtime shutdown waits for active work and closes resources exactly once.
+- Missing authentication, missing `mcp` scope, missing identity claims, and mismatched factory identities fail closed.
+- MCP tools resolve runtime only from verified context; input arguments cannot switch workspaces.
+- The local stdio runtime remains explicit and does not become a shared remote runtime.
