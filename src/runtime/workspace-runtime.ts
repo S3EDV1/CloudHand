@@ -65,13 +65,13 @@ export class WorkspaceRuntime {
 
   close(): Promise<void> {
     if (!this.closePromise) {
-      this.closePromise = this.browser.closeRuntime().finally(async () => {
-        try {
+      this.closePromise = this.browser.closeRuntime()
+        .finally(async () => {
           await this.closeDisplay?.();
-        } finally {
+        })
+        .then(() => {
           this.fullyClosed = true;
-        }
-      });
+        });
     }
     return this.closePromise;
   }
@@ -155,7 +155,7 @@ export class WorkspaceRuntimeRegistry {
       await runtime.close();
       return true;
     } finally {
-      if (this.runtimes.get(key) === runtime) this.runtimes.delete(key);
+      if (runtime.isClosed && this.runtimes.get(key) === runtime) this.runtimes.delete(key);
     }
   }
 
