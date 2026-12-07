@@ -23,35 +23,35 @@ const managementTranslations = {
   ar: {
     activityTitle:"آخر النشاطات", activityDescription:"سجل عمليات مساحة العمل وإجراءات الأمان.", activityEmpty:"مفيش نشاط مسجل لحد دلوقتي.",
     settingsSessionsTitle:"الجلسات النشطة", settingsSessionsDescription:"راجع الجلسات المسجل دخولها وسجّل خروج الجلسات التانية.", sessionsEmpty:"مفيش جلسات نشطة.",
-    revokeOtherSessions:"تسجيل خروج باقي الجلسات", currentSession:"الجلسة الحالية", otherSession:"جلسة تانية", sessionCreated:"بدأت", sessionExpires:"تنتهي",
+    revokeOtherSessions:"تسجيل خروج باقي الجلسات", revokeSession:"إنهاء الجلسة", revokeSessionConfirm:"تأكيد إنهاء الجلسة دي؟", revokeSessionSuccess:"تم إنهاء الجلسة.", revokeSessionFailed:"تعذر إنهاء الجلسة.", currentSession:"الجلسة الحالية", otherSession:"جلسة تانية", sessionCreated:"بدأت", sessionExpires:"تنتهي",
     revokeConfirm:"تأكيد تسجيل الخروج من باقي الجلسات؟", revokeSuccess:"تم تسجيل الخروج من الجلسات التانية.", revokeFailed:"تعذر تسجيل الخروج من الجلسات التانية.",
     activityActionCreate:"إنشاء Codespace", activityActionStart:"تشغيل Codespace", activityActionStop:"إيقاف Codespace", activityActionDelete:"حذف Codespace", activityActionUnlink:"فصل حساب GitHub"
   },
   en: {
     activityTitle:"Recent activity", activityDescription:"Workspace operations and security events for your account.", activityEmpty:"No activity has been recorded yet.",
     settingsSessionsTitle:"Active sessions", settingsSessionsDescription:"Review signed-in sessions and revoke the others.", sessionsEmpty:"No active sessions found.",
-    revokeOtherSessions:"Sign out other sessions", currentSession:"Current session", otherSession:"Other session", sessionCreated:"Started", sessionExpires:"Expires",
+    revokeOtherSessions:"Sign out other sessions", revokeSession:"Revoke session", revokeSessionConfirm:"Revoke this session?", revokeSessionSuccess:"Session revoked.", revokeSessionFailed:"Could not revoke the session.", currentSession:"Current session", otherSession:"Other session", sessionCreated:"Started", sessionExpires:"Expires",
     revokeConfirm:"Sign out of all other sessions?", revokeSuccess:"Other sessions were signed out.", revokeFailed:"Couldn't sign out other sessions.",
     activityActionCreate:"Created a Codespace", activityActionStart:"Started a Codespace", activityActionStop:"Stopped a Codespace", activityActionDelete:"Deleted a Codespace", activityActionUnlink:"Unlinked a GitHub account"
   },
   zh: {
     activityTitle:"最近活动", activityDescription:"此账户的工作区操作和安全事件。", activityEmpty:"暂时没有活动记录。",
     settingsSessionsTitle:"活动会话", settingsSessionsDescription:"查看已登录的会话并撤销其他会话。", sessionsEmpty:"没有活动会话。",
-    revokeOtherSessions:"退出其他会话", currentSession:"当前会话", otherSession:"其他会话", sessionCreated:"开始时间", sessionExpires:"过期时间",
+    revokeOtherSessions:"退出其他会话", revokeSession:"撤销会话", revokeSessionConfirm:"确定撤销此会话吗？", revokeSessionSuccess:"会话已撤销。", revokeSessionFailed:"无法撤销此会话。", currentSession:"当前会话", otherSession:"其他会话", sessionCreated:"开始时间", sessionExpires:"过期时间",
     revokeConfirm:"确定退出所有其他会话吗？", revokeSuccess:"已退出其他会话。", revokeFailed:"无法退出其他会话。",
     activityActionCreate:"创建了 Codespace", activityActionStart:"启动了 Codespace", activityActionStop:"停止了 Codespace", activityActionDelete:"删除了 Codespace", activityActionUnlink:"取消关联 GitHub 账户"
   },
   nl: {
     activityTitle:"Recente activiteit", activityDescription:"Werkruimteacties en beveiligingsgebeurtenissen voor je account.", activityEmpty:"Er is nog geen activiteit geregistreerd.",
     settingsSessionsTitle:"Actieve sessies", settingsSessionsDescription:"Bekijk aangemelde sessies en trek de andere in.", sessionsEmpty:"Geen actieve sessies gevonden.",
-    revokeOtherSessions:"Andere sessies afmelden", currentSession:"Huidige sessie", otherSession:"Andere sessie", sessionCreated:"Gestart", sessionExpires:"Verloopt",
+    revokeOtherSessions:"Andere sessies afmelden", revokeSession:"Sessie intrekken", revokeSessionConfirm:"Deze sessie intrekken?", revokeSessionSuccess:"Sessie ingetrokken.", revokeSessionFailed:"Sessie kon niet worden ingetrokken.", currentSession:"Huidige sessie", otherSession:"Andere sessie", sessionCreated:"Gestart", sessionExpires:"Verloopt",
     revokeConfirm:"Alle andere sessies afmelden?", revokeSuccess:"Andere sessies zijn afgemeld.", revokeFailed:"Andere sessies konden niet worden afgemeld.",
     activityActionCreate:"Codespace aangemaakt", activityActionStart:"Codespace gestart", activityActionStop:"Codespace gestopt", activityActionDelete:"Codespace verwijderd", activityActionUnlink:"GitHub-account ontkoppeld"
   },
   ja: {
     activityTitle:"最近のアクティビティ", activityDescription:"アカウントのワークスペース操作とセキュリティイベント。", activityEmpty:"まだアクティビティはありません。",
     settingsSessionsTitle:"アクティブなセッション", settingsSessionsDescription:"ログイン中のセッションを確認し、他のセッションを取り消します。", sessionsEmpty:"アクティブなセッションはありません。",
-    revokeOtherSessions:"他のセッションからログアウト", currentSession:"現在のセッション", otherSession:"他のセッション", sessionCreated:"開始", sessionExpires:"有効期限",
+    revokeOtherSessions:"他のセッションからログアウト", revokeSession:"セッションを取り消す", revokeSessionConfirm:"このセッションを取り消しますか？", revokeSessionSuccess:"セッションを取り消しました。", revokeSessionFailed:"セッションを取り消せませんでした。", currentSession:"現在のセッション", otherSession:"他のセッション", sessionCreated:"開始", sessionExpires:"有効期限",
     revokeConfirm:"他のすべてのセッションからログアウトしますか？", revokeSuccess:"他のセッションからログアウトしました。", revokeFailed:"他のセッションからログアウトできませんでした。",
     activityActionCreate:"Codespace を作成", activityActionStart:"Codespace を開始", activityActionStop:"Codespace を停止", activityActionDelete:"Codespace を削除", activityActionUnlink:"GitHub アカウントの連携を解除"
   }
@@ -475,7 +475,7 @@ function renderSessions(sessions) {
   empty.classList.toggle("hidden", sessions.length > 0);
   sessions.forEach((session) => {
     const row = document.createElement("article");
-    row.className = "management-row";
+    row.className = "management-row session-management-row";
     const copy = document.createElement("div");
     copy.className = "management-copy";
     const title = document.createElement("strong");
@@ -485,9 +485,28 @@ function renderSessions(sessions) {
       " · " + t("sessionExpires") + ": " + formatLocalDate(Number(session.expiresAt) * 1000);
     copy.append(title, details);
     row.append(copy);
+    if (!session.isCurrent && session.sessionId) {
+      const revoke = document.createElement("button");
+      revoke.type = "button";
+      revoke.className = "button button-secondary session-revoke-button";
+      revoke.dataset.sessionId = session.sessionId;
+      revoke.textContent = t("revokeSession");
+      row.append(revoke);
+    }
     list.append(row);
   });
   revokeButton.disabled = mode !== "live" || sessions.filter((session) => !session.isCurrent).length === 0;
+}
+async function revokeSession(sessionId) {
+  if (mode !== "live" || !sessionId || !window.confirm(t("revokeSessionConfirm"))) return;
+  try {
+    await api("/api/sessions/" + encodeURIComponent(sessionId), { method: "DELETE" });
+    showToast(t("revokeSessionSuccess"));
+    await loadSessions();
+  } catch (error) {
+    showToast(error.message || t("revokeSessionFailed"), true);
+    await loadSessions();
+  }
 }
 async function loadSessions() {
   const list = $("#session-list");
@@ -567,6 +586,10 @@ $("#workspace-rows").addEventListener("click", (event) => {
 });
 $("#view-all-workspaces").addEventListener("click", () => activateView("workspaces"));
 $("#revoke-other-sessions").addEventListener("click", revokeOtherSessions);
+$("#session-list").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-session-id]");
+  if (button) void revokeSession(button.dataset.sessionId);
+});
 $("#dismiss-notice").addEventListener("click", () => $("#preview-notice").classList.add("hidden"));
 document.querySelectorAll(".nav-item").forEach((item) => item.addEventListener("click", () => {
   activateView(item.dataset.view);

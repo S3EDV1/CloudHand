@@ -442,3 +442,24 @@ body[dir="ltr"] .app-shell { flex-direction: row; }
   .management-list { padding-inline: 14px; }
   .management-row { align-items: flex-start; }
 }
+
+
+.session-revoke-button {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding-inline: 11px;
+  color: #a13f4b;
+  border-color: #f0dadd;
+  white-space: nowrap;
+}
+.session-revoke-button:hover {
+  color: #8b2937;
+  border-color: #e6bdc3;
+  background: #fff7f8;
+}
+@media (max-width: 520px) {
+  .session-management-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
