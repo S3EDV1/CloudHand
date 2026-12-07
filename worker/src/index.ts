@@ -341,9 +341,12 @@ function githubFailure(status: number, payload: unknown): Response {
 async function enforceRateLimit(env: Env, key: string, limit: number): Promise<Response | null> {
   const now = Math.floor(Date.now() / 1000);
   const windowStart = Math.floor(now / 60) * 60;
-  const row = await env.DB.prepare(
+  await env.DB.prepare(
     "INSERT INTO rate_limit_buckets (bucket_key, window_start, request_count) VALUES (?, ?, 1) " +
-    "ON CONFLICT(bucket_key, window_start) DO UPDATE SET request_count = request_count + 1 RETURNING request_count",
+    "ON CONFLICT(bucket_key, window_start) DO UPDATE SET request_count = request_count + 1",
+  ).bind(key, windowStart).run();
+  const row = await env.DB.prepare(
+    "SELECT request_count FROM rate_limit_buckets WHERE bucket_key = ? AND window_start = ?",
   ).bind(key, windowStart).first<{ request_count: number }>();
   if (!row || !Number.isInteger(row.request_count)) throw new Error("Rate-limit storage did not return a valid counter.");
   if (row.request_count <= limit) return null;
