@@ -107,8 +107,16 @@ export async function createControlPlaneServer(options = {}) {
   const appBaseUrl = options.appBaseUrl ?? requiredEnv("APP_BASE_URL");
   const parsedBaseUrl = new URL(appBaseUrl);
   if ((parsedBaseUrl.protocol !== "https:" && parsedBaseUrl.hostname !== "localhost") ||
-      parsedBaseUrl.username || parsedBaseUrl.password || parsedBaseUrl.search || parsedBaseUrl.hash) {
+      parsedBaseUrl.pathname !== "/" || parsedBaseUrl.username || parsedBaseUrl.password ||
+      parsedBaseUrl.search || parsedBaseUrl.hash) {
     throw new Error("APP_BASE_URL must be a clean HTTPS origin (localhost is allowed for development).");
+  }
+  const githubClientId = options.githubClientId ?? requiredEnv("GITHUB_CLIENT_ID");
+  const githubClientSecret = options.githubClientSecret ?? requiredEnv("GITHUB_CLIENT_SECRET");
+  const tokenEncryptionKey = options.tokenEncryptionKey ?? requiredEnv("TOKEN_ENCRYPTION_KEY");
+  if (!/^[A-Za-z0-9_-]{43}$/.test(tokenEncryptionKey) ||
+      Buffer.from(tokenEncryptionKey, "base64url").byteLength !== 32) {
+    throw new Error("TOKEN_ENCRYPTION_KEY must be base64url encoding of exactly 32 random bytes.");
   }
 
   const dbPath = resolve(options.dbPath ?? process.env.MOUSECLICK_DB_PATH ?? "./data/mouseclick.sqlite");
@@ -121,10 +129,10 @@ export async function createControlPlaneServer(options = {}) {
 
   const env = {
     DB: createD1CompatibleDatabase(database),
-    GITHUB_CLIENT_ID: options.githubClientId ?? requiredEnv("GITHUB_CLIENT_ID"),
-    GITHUB_CLIENT_SECRET: options.githubClientSecret ?? requiredEnv("GITHUB_CLIENT_SECRET"),
+    GITHUB_CLIENT_ID: githubClientId,
+    GITHUB_CLIENT_SECRET: githubClientSecret,
     APP_BASE_URL: appBaseUrl,
-    TOKEN_ENCRYPTION_KEY: options.tokenEncryptionKey ?? requiredEnv("TOKEN_ENCRYPTION_KEY"),
+    TOKEN_ENCRYPTION_KEY: tokenEncryptionKey,
   };
   const server = createServer((request, response) => {
     void handleRequest(request, response, env);
