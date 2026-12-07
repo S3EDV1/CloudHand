@@ -23,7 +23,7 @@ This document records the controls implemented in the backend-hardening branch a
 - Expired OAuth transactions, sessions, and rate-limit buckets are cleaned opportunistically. Audit events still have no scheduled retention cleanup; define a bounded policy before long-term production use.
 - Audit history is available through a tenant-scoped API and dashboard view (latest 50 events); export and retention controls remain unimplemented.
 - There is no GitHub App authorization-revocation webhook handler yet. A revoked token is expected to fail at GitHub and may require the user to reconnect.
-- Session management now lists active sessions and revokes all other sessions while preserving the current one. Individual-session revocation remains open.
+- Session management lists active sessions, supports bulk revocation of other sessions, and supports revoking one other session by opaque identifier. The current session and sessions owned by other users are protected; successful individual revocations are audited. Audit retention/export and coverage for other session-management events remain open.
 - Live GitHub OAuth, refresh-token rotation, grant revocation, and real Codespaces billing/lifecycle have not been tested against a configured GitHub App.
 - Multi-instance refresh-token rotation must be exercised against the actual D1/SQLite deployment topology. The conditional database update and reread handle a common concurrent-rotation race, but this branch has not yet passed a live concurrency test.
 
