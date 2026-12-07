@@ -43,6 +43,8 @@ The server applies all numbered SQL migrations on startup, enables SQLite foreig
 - Codespaces create/start/stop/delete operations require a same-origin request. Codespaces creation validates fields and limits the request body to 8 KB while streaming.
 - Persistent fixed-window rate limits apply to authenticated GitHub account reads (120/minute), Codespaces creation (5/minute), Codespaces state changes (10/minute), and account unlink attempts (5/minute).
 - Successful Codespaces mutations and account unlinking write audit events without recording tokens or request bodies.
+- `GET /api/activity` returns the latest 50 audit events for the authenticated user only.
+- `GET /api/sessions` lists active sessions without exposing token hashes; `POST /api/sessions/revoke-others` revokes other sessions while preserving the current session and requires a same-origin request.
 
 ## Remaining security and production gates
 
@@ -52,9 +54,9 @@ This implementation is not yet production-ready. CI tests and the local desktop/
 - Refresh-token rotation still needs a live multi-instance concurrency test. A concurrent request may briefly fail if it tries the old refresh token before the winning request commits the rotated token.
 - Per-user/account rate limits do not protect unauthenticated OAuth start/callback endpoints by source IP. Add deployment-level rate limiting at a trusted reverse proxy or edge before public exposure.
 - Rate-limit buckets and audit events need bounded retention and cleanup.
-- Audit events do not yet have a user-facing history endpoint or dashboard view.
+- Audit history and session management are now available in the dashboard, but individual-session revocation and audit export are not implemented.
 - There is no GitHub App authorization-revocation webhook handler yet.
-- Session management supports logging out the current session; listing and revoking all sessions remains future work.
+- Session management supports current-session logout, listing active sessions, and revoking all other sessions. Individual-session revocation remains unimplemented.
 - Cross-tenant authorization, multiple real GitHub accounts, and real Codespaces billing/lifecycle need end-to-end verification.
 - Remote MCP transport, authenticated desktop viewer, and team workspace authorization are not implemented yet.
 
