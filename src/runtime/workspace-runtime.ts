@@ -18,6 +18,7 @@ export class WorkspaceRuntime {
   readonly browser: BrowserSession;
   readonly desktop: DesktopSession;
   private closePromise: Promise<void> | undefined;
+  private fullyClosed = false;
   private displayResolved = false;
   private resolvedDisplay: string | undefined;
   private readonly displayProvider: () => string | undefined;
@@ -54,13 +55,21 @@ export class WorkspaceRuntime {
   }
 
   get isClosed(): boolean {
-    return this.queue.isClosed;
+    return this.fullyClosed;
+  }
+
+  get isClosing(): boolean {
+    return this.queue.isClosed && !this.fullyClosed;
   }
 
   close(): Promise<void> {
     if (!this.closePromise) {
       this.closePromise = this.browser.closeRuntime().finally(async () => {
-        await this.closeDisplay?.();
+        try {
+          await this.closeDisplay?.();
+        } finally {
+          this.fullyClosed = true;
+        }
       });
     }
     return this.closePromise;
@@ -108,6 +117,9 @@ export class WorkspaceRuntimeRegistry {
     const runtimeIdentity = this.normalizeIdentity(identity);
     const key = this.key(runtimeIdentity);
     const existing = this.runtimes.get(key);
+    if (existing?.isClosing) {
+      throw new Error("Workspace runtime is closing; retry after cleanup completes.");
+    }
     if (existing && !existing.isClosed) return existing;
     if (existing) this.runtimes.delete(key);
     if (this.activeCount >= this.maxActiveRuntimes) {
@@ -130,6 +142,7 @@ export class WorkspaceRuntimeRegistry {
       this.runtimes.delete(key);
       return undefined;
     }
+    if (runtime?.isClosing) return undefined;
     return runtime;
   }
 
@@ -137,15 +150,23 @@ export class WorkspaceRuntimeRegistry {
     const key = this.key(identity);
     const runtime = this.runtimes.get(key);
     if (!runtime) return false;
-    this.runtimes.delete(key);
-    await runtime.close();
-    return true;
+    try {
+      await runtime.close();
+      return true;
+    } finally {
+      if (this.runtimes.get(key) === runtime) this.runtimes.delete(key);
+    }
   }
 
 
   async closeAll(): Promise<void> {
-    const runtimes = [...this.runtimes.values()];
-    this.runtimes.clear();
-    await Promise.all(runtimes.map((runtime) => runtime.close()));
+    const entries = [...this.runtimes.entries()];
+    await Promise.all(entries.map(async ([key, runtime]) => {
+      try {
+        await runtime.close();
+      } finally {
+        if (this.runtimes.get(key) === runtime) this.runtimes.delete(key);
+      }
+    }));
   }
 }
