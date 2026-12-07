@@ -120,6 +120,10 @@ async function beginOAuth(request: Request, env: Env): Promise<Response> {
   const userId = mode === "link" ? await currentUser(request, env) : null;
   if (mode === "link" && !userId) return json({ error: "Authentication required to link another GitHub account." }, 401);
 
+  const now = Math.floor(Date.now() / 1000);
+  await env.DB.prepare("DELETE FROM oauth_transactions WHERE expires_at <= ?").bind(now).run();
+  await env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now).run();
+
   const state = randomToken(32);
   const browserBinding = randomToken(32);
   const pkce = await createWorkerPkce();
@@ -340,6 +344,7 @@ function githubFailure(status: number, payload: unknown): Response {
 async function enforceRateLimit(env: Env, key: string, limit: number): Promise<Response | null> {
   const now = Math.floor(Date.now() / 1000);
   const windowStart = Math.floor(now / 60) * 60;
+  await env.DB.prepare("DELETE FROM rate_limit_buckets WHERE window_start < ?").bind(now - 120).run();
   await env.DB.prepare(
     "INSERT INTO rate_limit_buckets (bucket_key, window_start, request_count) VALUES (?, ?, 1) " +
     "ON CONFLICT(bucket_key, window_start) DO UPDATE SET request_count = request_count + 1",
