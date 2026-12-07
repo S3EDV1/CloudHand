@@ -65,6 +65,12 @@ npm start
 
 Connect it to an MCP host that can launch local stdio servers inside the same Codespace. A Codespace does not automatically make its MCP server available to ChatGPT. Remote Streamable HTTP is available only as a private single-workspace preview. It is not ready for public or multi-user hosting.
 
+### OAuth-protected remote MCP Worker
+
+A separate Worker entrypoint now exists at `worker/src/mcp-worker.ts`. It uses Cloudflare Agents `createMcpHandler`, MCP SDK v2, and Workers OAuth Provider. It exposes `mouseclick_github_accounts`, `codespaces_list`, and `codespace_start` using the authenticated MouseClick user identity and account ownership checks. `codespace_stop` intentionally returns `SAFE_SHUTDOWN_NOT_READY` and sends no stop request until the runtime can drain operations and confirm saves.
+
+See [remote MCP OAuth setup](docs/remote-mcp-oauth.md) and [the separate Worker example config](worker/wrangler.mcp.example.toml). This source is not deployed. It needs a KV namespace, the existing D1 database binding, its own Worker secrets, a configured public URL, and a live OAuth/client integration test. The session timer is still not an operational MCP tool.
+
 ## WebMCP compatibility
 
 Dashboard WebMCP tools are intended for browser-integrated or in-page agents in the same browser context; they are not automatically exposed to remote MCP clients. FastMCP remains the server-side interface for remote AI clients.
