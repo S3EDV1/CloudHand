@@ -306,6 +306,8 @@ async function selectedAccountToken(request: Request, env: Env, accountId: strin
   const userId = await currentUser(request, env);
   if (!userId) return json({ error: "Authentication required." }, 401);
   if (!/^[A-Za-z0-9_-]{12,64}$/.test(accountId)) return json({ error: "Invalid GitHub account ID." }, 400);
+  const readLimit = await enforceRateLimit(env, "github-read:" + userId + ":" + accountId, 120);
+  if (readLimit) return readLimit;
   const account = await env.DB.prepare(
     "SELECT access_token_ciphertext, refresh_token_ciphertext, access_expires_at, refresh_expires_at FROM github_accounts WHERE id = ? AND user_id = ?",
   ).bind(accountId, userId).first<StoredAccountToken>();
@@ -336,6 +338,33 @@ function githubFailure(status: number, payload: unknown): Response {
     ? payload.message : "GitHub API request failed.";
   return json({ error: message }, status);
 }
+async function enforceRateLimit(env: Env, key: string, limit: number): Promise<Response | null> {
+  const now = Math.floor(Date.now() / 1000);
+  const windowStart = Math.floor(now / 60) * 60;
+  const row = await env.DB.prepare(
+    "INSERT INTO rate_limit_buckets (bucket_key, window_start, request_count) VALUES (?, ?, 1) " +
+    "ON CONFLICT(bucket_key, window_start) DO UPDATE SET request_count = request_count + 1 RETURNING request_count",
+  ).bind(key, windowStart).first<{ request_count: number }>();
+  if (!row || !Number.isInteger(row.request_count)) throw new Error("Rate-limit storage did not return a valid counter.");
+  if (row.request_count <= limit) return null;
+  return json(
+    { error: "Too many requests. Try again shortly." },
+    429,
+    { "Retry-After": String(60 - (now - windowStart)) },
+  );
+}
+async function recordAudit(
+  env: Env,
+  userId: string,
+  accountId: string,
+  action: string,
+  resourceId: string | null,
+): Promise<void> {
+  await env.DB.prepare(
+    "INSERT INTO audit_events (id, user_id, account_id, action, resource_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+  ).bind(randomToken(18), userId, accountId, action, resourceId, Math.floor(Date.now() / 1000)).run();
+}
+
 function hasSameOrigin(request: Request, env: Env): boolean {
   const origin = request.headers.get("Origin");
   if (!origin) return false;
@@ -393,6 +422,8 @@ async function createAccountCodespace(request: Request, env: Env, accountId: str
 
   const selected = await selectedAccountToken(request, env, accountId);
   if (selected instanceof Response) return selected;
+  const mutationLimit = await enforceRateLimit(env, "codespace-create:" + accountId, 5);
+  if (mutationLimit) return mutationLimit;
   const repoCheck = await githubApi(selected.token, `/repositories/${Number(repositoryId)}`);
   if (!repoCheck.response.ok) return githubFailure(repoCheck.response.status, repoCheck.payload);
   const createBody: Record<string, unknown> = { repository_id: Number(repositoryId) };
@@ -402,6 +433,8 @@ async function createAccountCodespace(request: Request, env: Env, accountId: str
   if (body.idleTimeoutMinutes !== undefined) createBody.idle_timeout_minutes = body.idleTimeoutMinutes;
   const result = await githubApi(selected.token, "/user/codespaces", "POST", createBody);
   if (!result.response.ok) return githubFailure(result.response.status, result.payload);
+  const userId = await currentUser(request, env);
+  if (userId) await recordAudit(env, userId, accountId, "codespace.create", String(repositoryId));
   return json({ codespace: result.payload, accepted: true }, result.response.status);
 }
 async function changeCodespaceState(request: Request, env: Env, accountId: string, name: string, action: "start" | "stop" | "delete"): Promise<Response> {
@@ -409,6 +442,8 @@ async function changeCodespaceState(request: Request, env: Env, accountId: strin
   if (!/^[A-Za-z0-9-]{1,64}$/.test(name)) return json({ error: "Invalid Codespace name." }, 400);
   const selected = await selectedAccountToken(request, env, accountId);
   if (selected instanceof Response) return selected;
+  const mutationLimit = await enforceRateLimit(env, "codespace-state:" + accountId, 10);
+  if (mutationLimit) return mutationLimit;
   if (action === "delete") {
     if (!request.headers.get("Content-Type")?.toLowerCase().startsWith("application/json")) return json({ error: "Explicit JSON confirmation is required." }, 415);
     let confirmation: unknown;
@@ -420,6 +455,8 @@ async function changeCodespaceState(request: Request, env: Env, accountId: strin
   const path = `/user/codespaces/${encodeURIComponent(name)}${action === "delete" ? "" : `/${action}`}`;
   const result = await githubApi(selected.token, path, action === "delete" ? "DELETE" : "POST");
   if (!result.response.ok) return githubFailure(result.response.status, result.payload);
+  const userId = await currentUser(request, env);
+  if (userId) await recordAudit(env, userId, accountId, "codespace." + action, name);
   if (action === "delete") return json({ accepted: true, name }, result.response.status === 204 ? 200 : result.response.status);
   return json({ accepted: true, codespace: result.payload }, result.response.status);
 }
@@ -437,6 +474,8 @@ async function unlinkGitHubAccount(request: Request, env: Env, accountId: string
   const userId = await currentUser(request, env);
   if (!userId) return json({ error: "Authentication required." }, 401);
   if (!/^[A-Za-z0-9_-]{12,64}$/.test(accountId)) return json({ error: "Invalid GitHub account ID." }, 400);
+  const unlinkLimit = await enforceRateLimit(env, "account-unlink:" + userId, 5);
+  if (unlinkLimit) return unlinkLimit;
   const account = await env.DB.prepare(
     "SELECT access_token_ciphertext FROM github_accounts WHERE id = ? AND user_id = ?",
   ).bind(accountId, userId).first<{ access_token_ciphertext: string }>();
@@ -460,6 +499,7 @@ async function unlinkGitHubAccount(request: Request, env: Env, accountId: string
     return json({ error: "GitHub did not confirm token revocation. The account was not unlinked." }, 502);
   }
   await env.DB.prepare("DELETE FROM github_accounts WHERE id = ? AND user_id = ?").bind(accountId, userId).run();
+  await recordAudit(env, userId, accountId, "github_account.unlink", null);
   return json({ ok: true, revoked: true });
 }
 async function logout(request: Request, env: Env): Promise<Response> {
