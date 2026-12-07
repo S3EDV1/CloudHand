@@ -19,8 +19,8 @@ test("FastMCP server registers the complete existing browser and desktop tool co
   const registeredTools = Reflect.get(server, "_tools") as Map<string, unknown>;
 
   assert.deepEqual([...registeredTools.keys()].sort(), [
-    "browser_close",
     "browser_click",
+    "browser_close",
     "browser_get_state",
     "browser_open",
     "browser_press_key",
