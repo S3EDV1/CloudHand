@@ -1,0 +1,270 @@
+interface D1Result<T = unknown> { results?: T[]; success: boolean; meta: { changes?: number }; }
+interface D1PreparedStatement {
+  bind(...values: unknown[]): D1PreparedStatement;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  run<T = unknown>(): Promise<D1Result<T>>;
+}
+interface D1Database { prepare(query: string): D1PreparedStatement; }
+interface Env {
+  DB: D1Database;
+  GITHUB_CLIENT_ID: string;
+  GITHUB_CLIENT_SECRET: string;
+  APP_BASE_URL: string;
+  TOKEN_ENCRYPTION_KEY: string;
+}
+interface GitHubTokenResponse {
+  access_token: string; token_type: string; scope?: string; expires_in?: number;
+  refresh_token?: string; refresh_token_expires_in?: number;
+}
+interface GitHubProfile { id: number; login: string; avatar_url?: string; name?: string | null; }
+interface OAuthTransaction {
+  id: string; state_hash: string; browser_binding_hash: string; verifier_ciphertext: string;
+  mode: "login" | "link"; user_id: string | null; expires_at: number;
+}
+interface SessionRow { user_id: string; expires_at: number; }
+
+const encoder = new TextEncoder();
+const SESSION_COOKIE = "__Host-mouseclick_session";
+const OAUTH_COOKIE_PREFIX = "__Host-mouseclick_oauth_";
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
+const OAUTH_TTL_SECONDS = 10 * 60;
+const GITHUB_API_VERSION = "2022-11-28";
+
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+function fromBase64Url(value: string): Uint8Array {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+export function randomToken(bytes = 32): string {
+  return toBase64Url(crypto.getRandomValues(new Uint8Array(bytes)));
+}
+export async function sha256(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(value));
+  return toBase64Url(new Uint8Array(digest));
+}
+export async function createWorkerPkce(): Promise<{ verifier: string; challenge: string }> {
+  const verifier = randomToken(32);
+  return { verifier, challenge: await sha256(verifier) };
+}
+async function encryptionKey(encoded: string): Promise<CryptoKey> {
+  const raw = fromBase64Url(encoded);
+  if (raw.length !== 32) throw new Error("TOKEN_ENCRYPTION_KEY must decode to exactly 32 bytes.");
+  return crypto.subtle.importKey("raw", raw as BufferSource, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+export async function encryptSecret(plaintext: string, encodedKey: string): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await encryptionKey(encodedKey);
+  const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoder.encode(plaintext));
+  return `${toBase64Url(iv)}.${toBase64Url(new Uint8Array(ciphertext))}`;
+}
+export async function decryptSecret(value: string, encodedKey: string): Promise<string> {
+  const [ivPart, cipherPart, extra] = value.split(".");
+  if (!ivPart || !cipherPart || extra !== undefined) throw new Error("Invalid encrypted secret format.");
+  const key = await encryptionKey(encodedKey);
+  const plaintext = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: fromBase64Url(ivPart) as BufferSource },
+    key,
+    fromBase64Url(cipherPart) as BufferSource,
+  );
+  return new TextDecoder().decode(plaintext);
+}
+function cookieValue(request: Request, name: string): string | null {
+  const cookie = request.headers.get("Cookie") ?? "";
+  for (const part of cookie.split(";")) {
+    const [key, ...value] = part.trim().split("=");
+    if (key === name) return value.join("=") || null;
+  }
+  return null;
+}
+function sessionCookie(value: string, maxAge: number): string {
+  return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+}
+function oauthCookie(id: string, value: string, maxAge: number): string {
+  return `${OAUTH_COOKIE_PREFIX}${id}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+}
+function json(data: unknown, status = 200, headers: HeadersInit = {}): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers },
+  });
+}
+function redirect(url: string, cookies: string[] = []): Response {
+  const headers = new Headers({ Location: url, "Cache-Control": "no-store" });
+  for (const cookie of cookies) headers.append("Set-Cookie", cookie);
+  return new Response(null, { status: 302, headers });
+}
+function appUrl(env: Env, path: string): string {
+  const base = new URL(env.APP_BASE_URL);
+  if ((base.protocol !== "https:" && base.hostname !== "localhost") ||
+      base.username || base.password || base.search || base.hash) {
+    throw new Error("APP_BASE_URL must be a clean HTTPS origin (localhost is allowed for development).");
+  }
+  return new URL(path, base).toString();
+}
+async function currentUser(request: Request, env: Env): Promise<string | null> {
+  const raw = cookieValue(request, SESSION_COOKIE);
+  if (!raw) return null;
+  const row = await env.DB.prepare(
+    "SELECT user_id, expires_at FROM sessions WHERE token_hash = ? AND expires_at > ?",
+  ).bind(await sha256(raw), Math.floor(Date.now() / 1000)).first<SessionRow>();
+  return row?.user_id ?? null;
+}
+async function beginOAuth(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const mode = url.searchParams.get("mode") === "link" ? "link" : "login";
+  const userId = mode === "link" ? await currentUser(request, env) : null;
+  if (mode === "link" && !userId) return json({ error: "Authentication required to link another GitHub account." }, 401);
+
+  const state = randomToken(32);
+  const browserBinding = randomToken(32);
+  const pkce = await createWorkerPkce();
+  const id = randomToken(18);
+  const now = Math.floor(Date.now() / 1000);
+  const verifierCiphertext = await encryptSecret(pkce.verifier, env.TOKEN_ENCRYPTION_KEY);
+  await env.DB.prepare(
+    "INSERT INTO oauth_transactions (id, state_hash, browser_binding_hash, verifier_ciphertext, mode, user_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  ).bind(id, await sha256(state), await sha256(browserBinding), verifierCiphertext, mode, userId, now + OAUTH_TTL_SECONDS, now).run();
+
+  const authorize = new URL("https://github.com/login/oauth/authorize");
+  authorize.searchParams.set("client_id", env.GITHUB_CLIENT_ID);
+  authorize.searchParams.set("redirect_uri", appUrl(env, "/auth/github/callback"));
+  authorize.searchParams.set("state", state);
+  authorize.searchParams.set("code_challenge", pkce.challenge);
+  authorize.searchParams.set("code_challenge_method", "S256");
+  authorize.searchParams.set("allow_signup", "false");
+  return redirect(authorize.toString(), [oauthCookie(id, browserBinding, OAUTH_TTL_SECONDS)]);
+}
+async function exchangeCode(env: Env, code: string, verifier: string): Promise<GitHubTokenResponse> {
+  const response = await fetch("https://github.com/login/oauth/access_token", {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify({
+      client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET,
+      code, redirect_uri: appUrl(env, "/auth/github/callback"), code_verifier: verifier,
+    }),
+  });
+  const payload = await response.json() as Partial<GitHubTokenResponse> & { error?: string; error_description?: string };
+  if (!response.ok || payload.error || !payload.access_token) throw new Error("GitHub authorization failed.");
+  return payload as GitHubTokenResponse;
+}
+async function githubProfile(token: string): Promise<GitHubProfile> {
+  const response = await fetch("https://api.github.com/user", {
+    headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": GITHUB_API_VERSION },
+  });
+  if (!response.ok) throw new Error("Unable to verify the GitHub account.");
+  const profile = await response.json() as Partial<GitHubProfile>;
+  if (!Number.isSafeInteger(profile.id) || typeof profile.login !== "string" || !profile.login) {
+    throw new Error("GitHub returned an invalid account profile.");
+  }
+  return profile as GitHubProfile;
+}
+async function finishOAuth(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const state = url.searchParams.get("state") ?? "";
+  const code = url.searchParams.get("code") ?? "";
+  if (!state || !code) return json({ error: "Missing OAuth state or authorization code." }, 400);
+
+  const now = Math.floor(Date.now() / 1000);
+  const candidate = await env.DB.prepare(
+    "SELECT id, state_hash, browser_binding_hash, verifier_ciphertext, mode, user_id, expires_at FROM oauth_transactions WHERE state_hash = ? AND expires_at > ?",
+  ).bind(await sha256(state), now).first<OAuthTransaction>();
+  if (!candidate) return json({ error: "OAuth transaction expired, invalid, or already used." }, 400);
+
+  const binding = cookieValue(request, `${OAUTH_COOKIE_PREFIX}${candidate.id}`);
+  if (!binding || await sha256(binding) !== candidate.browser_binding_hash) {
+    return json({ error: "OAuth callback does not match the browser that started sign-in." }, 400);
+  }
+  if (candidate.mode === "link" && (!candidate.user_id || await currentUser(request, env) !== candidate.user_id)) {
+    return json({ error: "The signed-in MouseClick session changed during account linking." }, 401);
+  }
+  const transaction = await env.DB.prepare(
+    "DELETE FROM oauth_transactions WHERE id = ? AND state_hash = ? AND expires_at > ? RETURNING id, state_hash, browser_binding_hash, verifier_ciphertext, mode, user_id, expires_at",
+  ).bind(candidate.id, candidate.state_hash, now).first<OAuthTransaction>();
+  if (!transaction) return json({ error: "OAuth transaction was already consumed." }, 400);
+
+  const verifier = await decryptSecret(transaction.verifier_ciphertext, env.TOKEN_ENCRYPTION_KEY);
+  const token = await exchangeCode(env, code, verifier);
+  const profile = await githubProfile(token.access_token);
+  const accountId = randomToken(18);
+  const nowIso = new Date().toISOString();
+  const accessCiphertext = await encryptSecret(token.access_token, env.TOKEN_ENCRYPTION_KEY);
+  const refreshCiphertext = token.refresh_token ? await encryptSecret(token.refresh_token, env.TOKEN_ENCRYPTION_KEY) : null;
+  const accessExpiresAt = token.expires_in ? now + token.expires_in : null;
+  const refreshExpiresAt = token.refresh_token_expires_in ? now + token.refresh_token_expires_in : null;
+  const clearOAuthCookie = oauthCookie(transaction.id, "", 0);
+
+  let userId = transaction.user_id;
+  if (transaction.mode === "link") {
+    if (!userId) return json({ error: "Invalid account-link transaction." }, 400);
+    const existing = await env.DB.prepare("SELECT user_id FROM github_accounts WHERE github_user_id = ?")
+      .bind(profile.id).first<{ user_id: string }>();
+    if (existing && existing.user_id !== userId) {
+      return json({ error: "This GitHub account is already linked to another MouseClick user." }, 409);
+    }
+    if (!existing) {
+      await env.DB.prepare(
+        "INSERT INTO github_accounts (id, user_id, github_user_id, login, avatar_url, access_token_ciphertext, refresh_token_ciphertext, access_expires_at, refresh_expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      ).bind(accountId, userId, profile.id, profile.login, profile.avatar_url ?? null, accessCiphertext, refreshCiphertext, accessExpiresAt, refreshExpiresAt, nowIso, nowIso).run();
+    } else {
+      await env.DB.prepare(
+        "UPDATE github_accounts SET login = ?, avatar_url = ?, access_token_ciphertext = ?, refresh_token_ciphertext = ?, access_expires_at = ?, refresh_expires_at = ?, updated_at = ? WHERE user_id = ? AND github_user_id = ?",
+      ).bind(profile.login, profile.avatar_url ?? null, accessCiphertext, refreshCiphertext, accessExpiresAt, refreshExpiresAt, nowIso, userId, profile.id).run();
+    }
+    return redirect(appUrl(env, "/dashboard?github=connected"), [clearOAuthCookie]);
+  }
+
+  const existing = await env.DB.prepare("SELECT user_id FROM github_accounts WHERE github_user_id = ?")
+    .bind(profile.id).first<{ user_id: string }>();
+  if (existing) {
+    userId = existing.user_id;
+    await env.DB.prepare(
+      "UPDATE github_accounts SET login = ?, avatar_url = ?, access_token_ciphertext = ?, refresh_token_ciphertext = ?, access_expires_at = ?, refresh_expires_at = ?, updated_at = ? WHERE user_id = ? AND github_user_id = ?",
+    ).bind(profile.login, profile.avatar_url ?? null, accessCiphertext, refreshCiphertext, accessExpiresAt, refreshExpiresAt, nowIso, userId, profile.id).run();
+  } else {
+    userId = randomToken(18);
+    await env.DB.prepare("INSERT INTO users (id, created_at) VALUES (?, ?)").bind(userId, nowIso).run();
+    await env.DB.prepare(
+      "INSERT INTO github_accounts (id, user_id, github_user_id, login, avatar_url, access_token_ciphertext, refresh_token_ciphertext, access_expires_at, refresh_expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).bind(accountId, userId, profile.id, profile.login, profile.avatar_url ?? null, accessCiphertext, refreshCiphertext, accessExpiresAt, refreshExpiresAt, nowIso, nowIso).run();
+  }
+
+  const session = randomToken(32);
+  const sessionExpires = now + SESSION_TTL_SECONDS;
+  await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+    .bind(await sha256(session), userId, sessionExpires, nowIso).run();
+  return redirect(appUrl(env, "/dashboard"), [sessionCookie(session, SESSION_TTL_SECONDS), clearOAuthCookie]);
+}
+async function me(request: Request, env: Env): Promise<Response> {
+  const userId = await currentUser(request, env);
+  if (!userId) return json({ error: "Authentication required." }, 401);
+  const accounts = await env.DB.prepare(
+    "SELECT id, github_user_id, login, avatar_url, access_expires_at, refresh_expires_at, created_at FROM github_accounts WHERE user_id = ? ORDER BY created_at ASC",
+  ).bind(userId).run<{ id: string; github_user_id: number; login: string; avatar_url: string | null; access_expires_at: number | null; refresh_expires_at: number | null; created_at: string }>();
+  return json({ userId, githubAccounts: accounts.results ?? [] });
+}
+async function logout(request: Request, env: Env): Promise<Response> {
+  const raw = cookieValue(request, SESSION_COOKIE);
+  if (raw) await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256(raw)).run();
+  return json({ ok: true }, 200, { "Set-Cookie": sessionCookie("", 0) });
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    try {
+      const url = new URL(request.url);
+      if (request.method === "GET" && url.pathname === "/auth/github/start") return await beginOAuth(request, env);
+      if (request.method === "GET" && url.pathname === "/auth/github/callback") return await finishOAuth(request, env);
+      if (request.method === "GET" && url.pathname === "/api/me") return await me(request, env);
+      if (request.method === "POST" && url.pathname === "/auth/logout") return await logout(request, env);
+      if (url.pathname.startsWith("/auth/") || url.pathname.startsWith("/api/")) return json({ error: "Not found." }, 404);
+      return new Response("MouseClick control plane", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    } catch {
+      return json({ error: "Internal server error." }, 500);
+    }
+  },
+};

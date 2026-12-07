@@ -25,11 +25,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends scrot x11-utils xdotool xvfb
       - name: Install Node dependencies
         run: npm install
-      - name: Type check
+      - name: Type check MCP server
         run: npm run typecheck
+      - name: Type check Cloudflare Worker
+        run: npx tsc --noEmit -p worker/tsconfig.json
       - name: Run unit and desktop integration tests
         run: xvfb-run -a npm test
-      - name: Build
+      - name: Run Worker security primitive tests
+        run: npx tsx --test worker/src/index.test.ts
+      - name: Build MCP server
         run: npm run build
       - name: Build Codespaces container image
         run: docker build -f .devcontainer/Dockerfile -t mouseclick-devcontainer .devcontainer
