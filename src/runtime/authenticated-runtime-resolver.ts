@@ -11,8 +11,6 @@ export function createAuthenticatedRuntimeResolver(
     const auth = context.auth;
     if (!auth) throw new Error("MouseClick authentication is required to resolve a workspace runtime.");
 
-    if (!auth.scopes.includes("mcp")) throw new Error("Verified MCP token is missing the mcp scope.");
-
     if (!auth.scopes.includes("mcp")) {
       throw new Error("Verified MCP token is missing the mcp scope.");
     }
