@@ -6,14 +6,14 @@ The current browser and desktop adapters keep mutable process-wide state. A sing
 
 ## Required invariants
 
-1. Every workspace has its own runtime identity: the authenticated userId plus an authorized workspaceId.
+1. Every workspace has one runtime identity: its globally unique workspaceId. Multiple authorized team members share that same workspace runtime.
 2. No MCP argument, page-provided WebMCP tool, or browser URL can choose or override the authenticated runtime identity.
 3. Every runtime owns its browser instance/context/page, desktop adapter, display configuration, and operation queue.
 4. Browser and desktop operations for the same workspace share one queue because they may control the same virtual desktop. Different workspaces never share a queue.
 5. A browser session is created lazily and closed deterministically. Closing a workspace waits for in-flight work, then closes its browser/context and desktop resources.
 6. The default stdio process may create one explicit local runtime for development. It must not silently become a shared runtime for authenticated remote clients.
 7. The authenticated HTTP server resolves a runtime from verified FastMCP auth claims. Until that verifier is implemented, the HTTP preview remains private and single-workspace.
-8. A workspace stop, user revocation, or runtime eviction closes the associated runtime and rejects new operations.
+8. A workspace stop closes its runtime and rejects new operations. Revoking one member's access blocks that member but does not close a runtime still used by other members.
 
 ## Proposed modules
 
@@ -58,7 +58,7 @@ Management APIs and browser tools share the same authorization policy in later p
 - Browser and desktop actions inside one workspace serialize through the same queue.
 - Different workspaces can operate concurrently.
 - Composite desktop observation captures screenshot and dimensions in one queue operation.
-- Browser close, runtime close, workspace stop, and auth revocation are idempotent.
+- Browser close, runtime close, and workspace stop are idempotent. Membership revocation is enforced by the authorizer on every request.
 - A failed operation always releases the queue.
 - No mutable browser/page/display object is exported as a process-wide singleton.
 
