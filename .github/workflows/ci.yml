@@ -43,7 +43,7 @@ jobs:
           for migration in sorted(Path('worker/migrations').glob('*.sql')):
               db.executescript(migration.read_text())
           tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-          assert {'users', 'github_accounts', 'oauth_transactions', 'sessions', 'rate_limit_buckets', 'audit_events'} <= tables
+          assert {'users', 'github_accounts', 'oauth_transactions', 'sessions', 'session_identifiers', 'rate_limit_buckets', 'audit_events'} <= tables
           try:
               db.execute("INSERT INTO github_accounts (id, user_id, github_user_id, login, access_token_ciphertext, created_at, updated_at) VALUES ('x', 'missing-user', 1, 'test', 'ciphertext', 'now', 'now')")
           except sqlite3.IntegrityError:
