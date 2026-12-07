@@ -37,11 +37,10 @@ MouseClick MCP server
 
 ### Phase 1 — Visible browser session (experimental prototype implemented)
 
-- Add a Codespaces-compatible graphical display.
-- Run Chromium in headed mode on the virtual display.
-- Expose a human-only noVNC viewer through a private forwarded port.
-- Keep the VNC service bound to loopback and require a non-empty password.
-- Verify that browser automation and the human viewer control the same browser window.
+- Implemented in the experimental Dev Container: XFCE + Xvfb + x11vnc + noVNC.
+- The VNC server binds to loopback and requires a password; the forwarded 6080 port is configured as private.
+- The browser can run headed on the virtual display with `CLOUDHAND_HEADLESS=false`.
+- This is a development preview, not a production desktop gateway. Authentication, per-user isolation, and remote viewer lifecycle management remain unimplemented.
 
 ### Phase 2 — Desktop control (initial tools implemented)
 
