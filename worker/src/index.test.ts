@@ -172,8 +172,12 @@ test("expired GitHub user access tokens are rotated before calling the GitHub AP
     ), env as never);
     assert.equal(response.status, 200);
     assert.equal(calls.length, 2);
-    assert.equal(calls[0]?.url, "https://github.com/login/oauth/access_token");
-    assert.match(calls[0]?.body ?? "", /"grant_type":"refresh_token"/);
+    const refreshRequestUrl = new URL(calls[0]?.url ?? "");
+    assert.equal(refreshRequestUrl.origin + refreshRequestUrl.pathname, "https://github.com/login/oauth/access_token");
+    assert.equal(refreshRequestUrl.searchParams.get("client_id"), "client-id");
+    assert.equal(refreshRequestUrl.searchParams.get("grant_type"), "refresh_token");
+    assert.equal(refreshRequestUrl.searchParams.get("refresh_token"), "old-refresh");
+    assert.equal(calls[0]?.body, null);
     assert.equal(calls[1]?.authorization, "Bearer rotated-access");
   } finally {
     globalThis.fetch = originalFetch;
