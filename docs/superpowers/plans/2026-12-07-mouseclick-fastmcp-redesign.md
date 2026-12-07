@@ -1,0 +1,118 @@
+# MouseClick FastMCP redesign implementation plan
+
+Date: 2026-12-07
+Base: PR #14 head `83b85444725367f9c9e6c052d54659849f904838`
+Target PR base: `main`
+Design: `docs/superpowers/specs/2026-12-07-mouseclick-fastmcp-redesign.md`
+
+## Work rules
+
+- Use test-first changes and verify each step with fresh command output.
+- No merges or deployments.
+- Keep old PRs open as historical branches until the replacement PR is reviewed.
+- Do not add unrelated features, paid services, or credentials to Git.
+- Use the current official FastMCP TS docs for the exact version installed.
+- Every task ends with typecheck, focused tests, and a clear evidence note.
+
+## Phase 0 — Baseline and compatibility contract
+
+1. Inventory every MCP tool, schema, return content, browser behavior, desktop behavior, API route, migration, and dashboard action.
+2. Capture golden compatibility fixtures for MCP tool discovery and deterministic validation/error cases.
+3. Repair the test script so it discovers tests recursively; prove the existing CI regression is caught by the test command.
+4. Record current runtime constraints and container startup behavior.
+
+Acceptance: inventory checked into docs; full current test command actually discovers nested tests; baseline CI on this branch is green or failures are explicitly triaged.
+
+## Phase 1 — FastMCP TS adoption
+
+1. Add `@prefecthq/fastmcp-ts` as the selected MCP framework, pin a verified compatible version, and update the lockfile.
+2. Create a FastMCP server factory that registers all current tools with equivalent Zod schemas and MCP image outputs.
+3. Add compatibility tests for tool names, descriptions, input schemas, success results, errors, and image payloads.
+4. Keep stdio as the default transport and run the MCP conformance suite.
+5. Add HTTP transport behind a disabled-by-default configuration flag; do not expose it publicly yet.
+6. Add verifier unit tests for missing/invalid/expired/revoked credentials, claims, scopes, and workspace binding.
+
+Acceptance: FastMCP stdio behaves like the old server; FastMCP conformance passes; HTTP remains closed unless explicitly configured and authenticated.
+
+## Phase 2 — Workspace-scoped runtime
+
+1. Replace module-global browser variables with a `BrowserSession` owned by one workspace runtime.
+2. Replace desktop operations/global locks with a workspace-scoped desktop adapter and operation queue.
+3. Make every MCP tool resolve an explicit authorized workspace runtime.
+4. Add tests creating two independent workspaces and proving browser pages, desktop operations, screenshots, and locks do not cross.
+5. Add deterministic cleanup on close, process shutdown, workspace stop, and auth revocation.
+
+Acceptance: two runtime instances have no shared mutable browser/desktop state; negative isolation tests pass.
+
+## Phase 3 — Persistent credentials and remote MCP
+
+1. Add a migration for hashed, expiring, revocable MCP credentials bound to user/project/workspace and scopes.
+2. Add dashboard API endpoints to issue (one-time display), list metadata, rotate, and revoke credentials.
+3. Integrate the FastMCP verifier with the persistent credential store.
+4. Add same-origin, Host/origin validation, body limits, rate limits, audit records, and no-store headers for credential operations.
+5. Add Streamable HTTP integration tests for unauthorized, revoked, expired, wrong-workspace, and valid clients.
+6. Add supported-client setup instructions; do not promise clients without verified remote MCP support.
+
+Acceptance: authenticated remote MCP passes all positive and negative integration tests; no credential is stored or returned after issuance.
+
+## Phase 4 — Projects, teams, and roles
+
+1. Add project, membership, and role migrations with foreign keys and tenant-scoped indexes.
+2. Add project create/list/update and invite/member management APIs.
+3. Enforce owner/manager/editor/viewer permission rules in one policy module reused by APIs, MCP, and viewer tickets.
+4. Add cross-user and role-matrix tests for every protected operation.
+5. Add dashboard project sharing and role-management views with real states and translations.
+
+Acceptance: all role matrix and cross-tenant tests pass; viewer is read-only; no direct user ID can bypass ownership checks.
+
+## Phase 5 — Authenticated live viewer and evidence
+
+1. Design a workspace-scoped viewer ticket flow with short expiry, one-time use, revocation, and no long-lived URL credentials.
+2. Implement authenticated WebSocket proxying to the workspace's private noVNC endpoint.
+3. Add connect/pause/resume/disconnect/expired/error UI states and an observation indicator.
+4. Add evidence/task schema and APIs for actual before/after PNGs and metadata, with explicit retention and deletion.
+5. Capture real screenshots in integration tests and verify image bytes/dimensions; test cross-user/workspace rejection.
+6. Ensure no image/video bytes or tokens enter logs.
+
+Acceptance: live viewer and evidence timeline work against a real isolated workspace; unauthorized connections fail.
+
+## Phase 6 — Browser/network and platform hardening
+
+1. Review DNS resolution, rebinding, IPv4/IPv6, redirects, subresources, downloads, proxy configuration, and container egress.
+2. Apply network-level egress restrictions; hostname string checks alone are not sufficient.
+3. Review Chromium sandboxing and remove `--no-sandbox` if the container can run Chromium safely with its sandbox; document any unavoidable exception.
+4. Review desktop Xauthority, VNC authentication, port binding, process lifecycle, and emergency stop.
+5. Add dependency audit and container scanning using free GitHub Actions tooling.
+6. Review audit retention, backups, restore, data deletion, and operational recovery.
+
+Acceptance: documented threat model and security tests cover the identified paths; no high/critical issue remains unresolved.
+
+## Phase 7 — Dashboard and product QA
+
+1. Audit current dashboard screenshots and flows on desktop and mobile.
+2. Redesign only where evidence identifies usability or visual hierarchy issues; maintain five languages (Arabic, English, Chinese, Dutch, Japanese).
+3. Verify RTL, keyboard navigation, focus, contrast, touch targets, loading/empty/error/permission states, and responsive layouts.
+4. Connect all visible controls to real APIs; remove fake data and inert actions from live mode.
+5. Run end-to-end flows from GitHub login through workspace creation, MCP connection, desktop viewing, evidence, and revocation.
+
+Acceptance: screenshot-backed UX report and passing automated end-to-end flows on the exact candidate.
+
+## Phase 8 — Real external integrations and release evidence
+
+1. Provide a safe test-environment setup guide for a user-owned GitHub App; never ask the owner to paste secrets into chat.
+2. Run live OAuth, refresh rotation, grant revocation, linked-account, and Codespaces lifecycle tests using test credentials stored only in GitHub Actions secrets or a local secret manager.
+3. Record which integrations were live versus mocked.
+4. Request independent code/security review and fix all critical/important findings.
+5. Create a temporary validation evidence folder for the external tester only after implementation stabilizes. Include test commands, raw logs with secrets scrubbed, screenshots, environment metadata, and a checklist. Delete it only after the owner reviews the report and confirms deletion.
+6. Do not merge PRs or deploy until the owner explicitly approves.
+
+Acceptance: independent report verifies every requirement; exact candidate CI green; known limitations are documented; owner gives merge/deploy approval separately.
+
+## Risks and blockers
+
+- FastMCP is a protocol framework, not a workspace isolation engine. Isolation remains MouseClick's responsibility.
+- The official Python FastMCP package is not the chosen runtime; use Prefect's official TypeScript counterpart to avoid a needless language rewrite.
+- A Codespace typically represents one workspace runtime. Multiple users require distinct Codespaces/runtime processes and scoped credentials.
+- Live OAuth/Codespaces tests require the owner's GitHub App test configuration; never fabricate these results.
+- noVNC viewer proxying requires WebSocket lifecycle and origin/auth tests, not just an HTTP smoke test.
+- The current Node host and Worker adapter have different runtime capabilities; Workers cannot host the persistent Linux desktop.
