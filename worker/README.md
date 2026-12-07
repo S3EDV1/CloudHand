@@ -1,6 +1,6 @@
 # MouseClick control plane
 
-The GitHub authentication and Codespaces API control plane can run on a regular Node.js host. Cloudflare Workers are optional; the self-hosted Node host uses the same route implementation with built-in SQLite.
+The GitHub authentication and Codespaces API control plane can run on a regular Node.js host. Cloudflare Workers are optional; the self-hosted Node host uses the same route implementation with built-in SQLite and serves the dependency-free dashboard at `/`, keeping browser UI and `/api`/`/auth` routes same-origin.
 
 ## Requirements
 
@@ -63,7 +63,7 @@ This implementation is not yet production-ready. CI tests and the local desktop/
 
 ## Deployment notes
 
-This host is intentionally a normal long-running Node.js process, not an edge/serverless function. Put it behind HTTPS, preserve the SQLite file across restarts, restrict network access to the process, and do not expose the unauthenticated MCP stdio process over the network. For Cloudflare, apply the matching D1 migrations and keep the Worker secrets in the platform secret store.
+This host is intentionally a normal long-running Node.js process, not an edge/serverless function. It serves the dashboard at `/` and the authenticated control-plane routes at the same origin. Put it behind HTTPS, preserve the SQLite file across restarts, restrict network access to the process, and do not expose the unauthenticated MCP stdio process over the network. The separate Vercel preview remains static and is not connected to this backend. For Cloudflare, apply the matching D1 migrations and keep the Worker secrets in the platform secret store.
 
 ## Validation
 
