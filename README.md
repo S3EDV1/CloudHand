@@ -85,6 +85,35 @@ The integration is pinned to `gemini-3.1-flash-lite`, currently listed with free
 
 The live human viewer remains the experimental noVNC preview through the private Codespaces port. It is not yet a production dashboard viewer.
 
+## Authenticated remote MCP (single-workspace preview)
+
+The optional HTTP endpoint uses the existing official `@modelcontextprotocol/server` package. It does not add `@modelcontextprotocol/node` or any other dependency.
+
+The endpoint is a **single-workspace preview**, not a multi-user production service. Each Codespace runs its own process and private forwarded port. Do not share the endpoint or its bearer token with another user. Team roles, per-workspace control-plane authorization, and remote desktop viewer authorization are still separate work.
+
+1. In the Codespace, copy the exact HTTPS URL shown for port `8788` in the Ports tab.
+2. Generate a random token and a fixed seven-day expiry:
+
+```bash
+export MOUSECLICK_MCP_TOKEN="$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))")"
+export MOUSECLICK_MCP_TOKEN_EXPIRES_AT="$(node -e "process.stdout.write(String(Math.floor(Date.now()/1000)+7*86400))")"
+export MOUSECLICK_MCP_PUBLIC_ORIGIN="https://YOUR-CODESPACE-PORT-URL"
+export HOST="0.0.0.0"
+export PORT="8788"
+npm run build
+npm run start:http
+```
+
+3. Configure your MCP client to use `https://YOUR-CODESPACE-PORT-URL/mcp` with the HTTP Bearer token from `MOUSECLICK_MCP_TOKEN`.
+4. If the client sends an `Origin` header, set `MOUSECLICK_MCP_ALLOWED_ORIGINS` to its exact origin before starting the server. Requests without an Origin header are allowed.
+
+Security boundaries:
+- The forwarded Codespaces port is configured as **private**.
+- The server requires a bearer token with a fixed expiry, validates the exact Host header, checks any supplied Origin against an explicit allowlist, limits request bodies to 1 MiB, and rate-limits requests to 120 per minute per workspace process.
+- The bearer token is held only in the process environment. Do not commit it, paste it into issue comments, or put it in screenshots/logs. Generate a new token and restart the server when it expires.
+- The HTTP transport is stateless; the browser and desktop controls still operate on the one Codespace process. It does not provide separate desktop/browser instances for multiple users or multiple AI clients.
+- This preview does not yet include team roles, per-workspace token issuance/revocation from the dashboard, live GitHub OAuth verification, or an authenticated human desktop viewer.
+
 ## Development
 
 Requirements: Node.js 22 or newer.
