@@ -32,7 +32,8 @@ The client in `src/github/codespaces.ts` accepts the selected linked account's u
 
 GitHub App permissions should be configured minimally:
 - Repository **Codespaces: read** for listing and inspecting the user's Codespaces.
-- Repository **Codespaces: write** for creating, starting, stopping, and deleting Codespaces.
+- Repository **Codespaces: write** for creating and deleting Codespaces.
+- Repository **Codespaces lifecycle admin: write** for starting and stopping Codespaces.
 
 The create operation requires a repository ID that the selected GitHub account can access. The backend must verify repository ownership/access using that same account before presenting or accepting the create action. Do not silently select a different linked account.
 
