@@ -4,14 +4,19 @@ import { resolve } from "node:path";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 
+type TestTool = {
+  name: string;
+  execute: (input: Record<string, never>) => Promise<unknown>;
+};
+
 const source = readFileSync(resolve(process.cwd(), "dashboard/webmcp.js"), "utf8");
 
 function createHarness(supported = true) {
-  const registered = new Map();
-  const warnings = [];
+  const registered = new Map<string, TestTool>();
+  const warnings: unknown[][] = [];
   const modelContext = supported
     ? {
-        registerTool(tool, options = {}) {
+        registerTool(tool: TestTool, options: { signal?: AbortSignal } = {}) {
           if (options.signal?.aborted) throw new Error("Registration was aborted");
           registered.set(tool.name, tool);
           options.signal?.addEventListener("abort", () => registered.delete(tool.name), { once: true });
@@ -19,12 +24,12 @@ function createHarness(supported = true) {
         },
       }
     : undefined;
-  const window = {};
+  const window = {} as { MouseClickWebMCP: { sync: (snapshot: { mode: string; accounts: unknown[]; workspaces: unknown[] }) => void } };
   runInNewContext(source, {
     window,
     document: { modelContext },
     AbortController,
-    console: { warn: (...args) => warnings.push(args) },
+    console: { warn: (...args: unknown[]) => warnings.push(args) },
   });
   return { sync: window.MouseClickWebMCP.sync, registered, warnings };
 }
