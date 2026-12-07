@@ -11,7 +11,7 @@ export type DesktopCommandRunner = (
 ) => Promise<{ stdout: string; stderr: string }>;
 
 export interface DesktopSessionOptions {
-  display?: string | (() => string | undefined) | undefined;
+  display: string | (() => string | undefined);
   runCommand?: DesktopCommandRunner;
 }
 
@@ -46,9 +46,9 @@ export class DesktopSession {
 
   constructor(
     private readonly queue: OperationQueue,
-    options: DesktopSessionOptions = {},
+    options: DesktopSessionOptions,
   ) {
-    this.display = options.display ?? (() => process.env.DISPLAY);
+    this.display = options.display;
     this.runCommand = options.runCommand ?? defaultCommandRunner;
   }
 
