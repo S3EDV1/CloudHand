@@ -1,12 +1,17 @@
 import { captureDesktopScreenshot } from "./session.js";
 import { analyzeScreenshot } from "../vision/gemini.js";
 
-export async function observeDesktop(question?: string): Promise<{
+type ScreenshotCapture = () => Promise<Buffer>;
+
+export async function observeDesktop(
+  question?: string,
+  capture: ScreenshotCapture = captureDesktopScreenshot,
+): Promise<{
   screenshot: Buffer;
   analysis?: string;
   notice?: string;
 }> {
-  const screenshot = await captureDesktopScreenshot();
+  const screenshot = await capture();
 
   if (process.env.MOUSECLICK_ENABLE_CLOUD_VISION !== "true") {
     return {
