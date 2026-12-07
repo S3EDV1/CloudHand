@@ -1,14 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { request as httpRequest } from "node:http";
-import { McpServer } from "@modelcontextprotocol/server";
+import { McpServer, OAuthError, OAuthErrorCode } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { createAuthenticatedMcpHandler, createNodeMcpHttpServer } from "./http.js";
 
 const TOKEN = "test-token-that-is-long-enough-for-a-256-bit-secret-value";
+const validTestVerifier = async (token: string) => {
+  if (token !== TOKEN) throw new OAuthError(OAuthErrorCode.InvalidToken, "Invalid access token.");
+  return {
+    clientId: "mouseclick-test-user",
+    scopes: ["mcp"],
+    expiresAt: Math.floor(Date.now() / 1000) + 3600,
+  };
+};
 const options = {
-  token: TOKEN,
-  expiresAt: Math.floor(Date.now() / 1000) + 3600,
+  verifyToken: validTestVerifier,
   allowedHost: "mcp.example.test",
   allowedOrigins: ["https://client.example.test"],
 };
@@ -154,7 +161,11 @@ test("remote MCP dispatches an authenticated tool call", { timeout: 5000 }, asyn
 test("remote MCP rejects an expired bearer token", { timeout: 5000 }, async () => {
   const handler = await createAuthenticatedMcpHandler({
     ...options,
-    expiresAt: Math.floor(Date.now() / 1000) - 1,
+    verifyToken: async () => ({
+      clientId: "mouseclick-test-user",
+      scopes: ["mcp"],
+      expiresAt: Math.floor(Date.now() / 1000) - 1,
+    }),
     serverFactory: createTestServer,
   });
   try {
@@ -183,15 +194,36 @@ test("remote MCP rejects request bodies over the configured limit", { timeout: 5
 test("Node HTTP adapter lists real MouseClick tools over authenticated MCP", { timeout: 5000 }, async () => {
   const names = [
     "MOUSECLICK_MCP_PUBLIC_ORIGIN",
-    "MOUSECLICK_MCP_TOKEN",
-    "MOUSECLICK_MCP_TOKEN_EXPIRES_AT",
+    "MOUSECLICK_MCP_AUTH_URL",
+    "CODESPACE_NAME",
+    "GITHUB_REPOSITORY",
+    "GITHUB_TOKEN",
     "MOUSECLICK_MCP_ALLOWED_ORIGINS",
   ];
   const previous = new Map(names.map((name) => [name, process.env[name]]));
+  const originalFetch = globalThis.fetch;
   process.env.MOUSECLICK_MCP_PUBLIC_ORIGIN = "https://mcp.example.test";
-  process.env.MOUSECLICK_MCP_TOKEN = TOKEN;
-  process.env.MOUSECLICK_MCP_TOKEN_EXPIRES_AT = String(Math.floor(Date.now() / 1000) + 3600);
+  process.env.MOUSECLICK_MCP_AUTH_URL = "https://mouseclick.example";
+  process.env.CODESPACE_NAME = "codespace-mcp-test";
+  process.env.GITHUB_REPOSITORY = "mcp-token-owner/project";
+  process.env.GITHUB_TOKEN = "codespaces-owner-token";
   process.env.MOUSECLICK_MCP_ALLOWED_ORIGINS = "https://client.example.test";
+  globalThis.fetch = async (input, init) => {
+    assert.equal(String(input), "https://mouseclick.example/api/mcp/authorize");
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get("Authorization"), `Bearer ${TOKEN}`);
+    assert.equal(headers.get("X-MouseClick-Codespaces-Token"), "codespaces-owner-token");
+    assert.deepEqual(JSON.parse(String(init?.body)), {
+      codespaceName: "codespace-mcp-test",
+      repository: "mcp-token-owner/project",
+    });
+    return new Response(JSON.stringify({
+      userId: "test-user",
+      accountId: "account-123456",
+      scopes: ["mcp"],
+      expiresAt: Math.floor(Date.now() / 1000) + 3600,
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
 
   let app: Awaited<ReturnType<typeof createNodeMcpHttpServer>> | undefined;
   try {
@@ -243,6 +275,7 @@ test("Node HTTP adapter lists real MouseClick tools over authenticated MCP", { t
     const resultPayload = JSON.parse(response.body) as { result: { tools: Array<{ name: string }> } };
     assert.ok(resultPayload.result.tools.some((tool) => tool.name === "desktop_observe"));
   } finally {
+    globalThis.fetch = originalFetch;
     if (app) await app.close();
     for (const name of names) {
       const value = previous.get(name);
@@ -254,10 +287,11 @@ test("Node HTTP adapter lists real MouseClick tools over authenticated MCP", { t
 
 
 test("remote MCP rate limit applies only after bearer authentication", { timeout: 5000 }, async () => {
+  const fixedNow = Date.now();
   const handler = await createAuthenticatedMcpHandler({
     ...options,
     maxRequestsPerMinute: 1,
-    now: () => 1_800_000_000_000,
+    now: () => fixedNow,
     serverFactory: createTestServer,
   });
   try {
