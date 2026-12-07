@@ -40,7 +40,8 @@ jobs:
           from pathlib import Path
           db = sqlite3.connect(':memory:')
           db.execute('PRAGMA foreign_keys = ON')
-          db.executescript(Path('worker/migrations/0001_auth.sql').read_text())
+          for migration in sorted(Path('worker/migrations').glob('*.sql')):
+              db.executescript(migration.read_text())
           tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           assert {'users', 'github_accounts', 'oauth_transactions', 'sessions'} <= tables
           try:
