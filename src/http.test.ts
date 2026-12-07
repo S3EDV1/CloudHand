@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { request as httpRequest } from "node:http";
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { createAuthenticatedMcpHandler, createNodeMcpHttpServer } from "./http.js";
@@ -160,33 +161,45 @@ test("Node HTTP adapter forwards an authenticated modern MCP discovery request",
     });
     const address = app.server.address();
     assert.ok(address && typeof address === "object");
-    const response = await fetch(`http://127.0.0.1:${address.port}/mcp`, {
-      method: "POST",
-      headers: {
-        Host: "mcp.example.test",
-        Origin: "https://client.example.test",
-        Authorization: `Bearer ${TOKEN}`,
-        Accept: "application/json, text/event-stream",
-        "Content-Type": "application/json",
-        "MCP-Protocol-Version": "2026-07-28",
-        "Mcp-Method": "server/discover",
-        Connection: "close",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "server/discover",
-        params: {
-          _meta: {
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientCapabilities": {},
-            "io.modelcontextprotocol/clientInfo": { name: "node-http-test-client", version: "0.1.0" },
-          },
+    const payload = JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "server/discover",
+      params: {
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientCapabilities": {},
+          "io.modelcontextprotocol/clientInfo": { name: "node-http-test-client", version: "0.1.0" },
         },
-      }),
+      },
     });
-    assert.equal(response.status, 200);
-    await response.body?.cancel();
+    const response = await new Promise<{ statusCode: number; body: string }>((resolve, reject) => {
+      const request = httpRequest({
+        hostname: "127.0.0.1",
+        port: address.port,
+        path: "/mcp",
+        method: "POST",
+        headers: {
+          host: "mcp.example.test",
+          origin: "https://client.example.test",
+          authorization: `Bearer ${TOKEN}`,
+          accept: "application/json, text/event-stream",
+          "content-type": "application/json",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-method": "server/discover",
+          connection: "close",
+        },
+      }, (incoming) => {
+        let body = "";
+        incoming.setEncoding("utf8");
+        incoming.on("data", (chunk: string) => { body += chunk; });
+        incoming.on("end", () => resolve({ statusCode: incoming.statusCode ?? 0, body }));
+      });
+      request.once("error", reject);
+      request.end(payload);
+    });
+    assert.equal(response.statusCode, 200);
+    assert.ok(response.body.length > 0);
   } finally {
     if (app) await app.close();
     for (const name of names) {
