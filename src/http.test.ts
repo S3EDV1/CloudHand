@@ -22,6 +22,35 @@ function createTestServer() {
   return server;
 }
 
+function toolCallRequest(headers = {}) {
+  return new Request("https://mcp.example.test/mcp", {
+    method: "POST",
+    headers: {
+      Host: "mcp.example.test",
+      Accept: "application/json, text/event-stream",
+      "Content-Type": "application/json",
+      "MCP-Protocol-Version": "2026-07-28",
+      "Mcp-Method": "tools/call",
+      "Mcp-Name": "ping",
+      ...headers,
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: {
+        name: "ping",
+        arguments: {},
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientCapabilities": {},
+          "io.modelcontextprotocol/clientInfo": { name: "mouseclick-test-client", version: "0.1.0" },
+        },
+      },
+    }),
+  });
+}
+
 function discoveryRequest(headers = {}) {
   return new Request("https://mcp.example.test/mcp", {
     method: "POST",
@@ -105,6 +134,18 @@ test("remote MCP accepts a valid token and completes modern MCP discovery", { ti
     assert.equal(response.status, 200);
     assert.match(response.headers.get("content-type") ?? "", /application\/json|text\/event-stream/);
     await response.body?.cancel();
+  } finally {
+    await handler.close();
+  }
+});
+
+test("remote MCP dispatches an authenticated tool call", { timeout: 5000 }, async () => {
+  const handler = await createAuthenticatedMcpHandler({ ...options, serverFactory: createTestServer });
+  try {
+    const response = await handler.fetch(toolCallRequest({ Authorization: `Bearer ${TOKEN}` }));
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.equal(payload.result.content[0].text, "pong");
   } finally {
     await handler.close();
   }
