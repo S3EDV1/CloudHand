@@ -33,3 +33,17 @@ test("dashboard renders dynamic GitHub data through text nodes, not HTML injecti
   assert.doesNotMatch(clientScript, /\.innerHTML\s*=|insertAdjacentHTML\s*\(/);
   assert.match(clientScript, /\.textContent\s*=/);
 });
+
+test("dashboard adapts navigation and workspace rows for tablet and phone widths", () => {
+  assert.match(css, /@media \(max-width: 900px\)/);
+  assert.match(css, /@media \(max-width: 680px\)/);
+  assert.match(css, /@media \(max-width: 380px\)/);
+  assert.match(css, /\.workspace-table thead \{ display: none; \}/);
+  assert.match(css, /\.workspace-table td::before/);
+  assert.match(css, /#theme-toggle/);
+  assert.match(css, /min-height: 44px/);
+  assert.match(html, /aria-controls="sidebar" aria-expanded="false"/);
+  for (const label of ["workspaceName", "repository", "status", "actions"]) {
+    assert.ok(clientScript.includes('t("' + label + '")'), "missing responsive cell label: " + label);
+  }
+});
