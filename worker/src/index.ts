@@ -405,13 +405,52 @@ async function listAccountCodespaces(request: Request, env: Env, accountId: stri
   }
   return json(result.payload);
 }
+async function readLimitedRequestBody(request: Request, maxBytes: number): Promise<{ text: string } | Response> {
+  const contentLength = request.headers.get("Content-Length");
+  if (contentLength !== null) {
+    const declaredLength = Number(contentLength);
+    if (!Number.isSafeInteger(declaredLength) || declaredLength < 0) {
+      return json({ error: "Invalid Content-Length header." }, 400);
+    }
+    if (declaredLength > maxBytes) return json({ error: "Request body is too large." }, 413);
+  }
+  if (!request.body) return { text: "" };
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      size += part.value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return json({ error: "Request body is too large." }, 413);
+      }
+      chunks.push(part.value);
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+  } catch {
+    return json({ error: "Request body is invalid or could not be read." }, 400);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 async function createAccountCodespace(request: Request, env: Env, accountId: string): Promise<Response> {
   if (!hasSameOrigin(request, env)) return json({ error: "Invalid request origin." }, 403);
   if (!request.headers.get("Content-Type")?.toLowerCase().startsWith("application/json")) {
     return json({ error: "Content-Type must be application/json." }, 415);
   }
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > 8192) return json({ error: "Request body is too large." }, 413);
+  const limitedBody = await readLimitedRequestBody(request, 8192);
+  if (limitedBody instanceof Response) return limitedBody;
+  const raw = limitedBody.text;
   let body: Record<string, unknown>;
   try {
     const parsed: unknown = JSON.parse(raw);
