@@ -8,7 +8,7 @@ export interface WorkspaceRuntimeIdentity {
 }
 
 export interface WorkspaceRuntimeOptions extends WorkspaceRuntimeIdentity {
-  display?: string | (() => string | undefined);
+  display: string | (() => string | undefined);
   browser?: Omit<BrowserSessionOptions, "display">;
   desktop?: Omit<DesktopSessionOptions, "display">;
 }
@@ -52,7 +52,7 @@ export type WorkspaceRuntimeFactory = (identity: WorkspaceRuntimeIdentity) => Wo
 
 export interface WorkspaceRuntimeRegistryOptions {
   maxActiveRuntimes?: number;
-  createRuntime?: WorkspaceRuntimeFactory;
+  createRuntime: WorkspaceRuntimeFactory;
 }
 
 export class WorkspaceRuntimeRegistry {
@@ -65,7 +65,7 @@ export class WorkspaceRuntimeRegistry {
     if (!Number.isSafeInteger(this.maxActiveRuntimes) || this.maxActiveRuntimes < 1) {
       throw new Error("maxActiveRuntimes must be a positive integer.");
     }
-    this.createRuntime = options.createRuntime ?? ((identity) => new WorkspaceRuntime(identity));
+    this.createRuntime = options.createRuntime;
   }
 
   private normalizeIdentity(identity: WorkspaceRuntimeIdentity): WorkspaceRuntimeIdentity {
