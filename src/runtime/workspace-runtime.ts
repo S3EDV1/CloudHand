@@ -30,10 +30,13 @@ export class WorkspaceRuntime {
     const configuredDisplay = options.display;
     this.displayProvider = () => {
       if (!this.displayResolved) {
-        this.resolvedDisplay = typeof configuredDisplay === "function"
+        const candidate = typeof configuredDisplay === "function"
           ? configuredDisplay()
           : configuredDisplay;
-        this.displayResolved = true;
+        if (typeof candidate === "string" && candidate.trim()) {
+          this.resolvedDisplay = candidate;
+          this.displayResolved = true;
+        }
       }
       return this.resolvedDisplay;
     };
