@@ -59,7 +59,7 @@ test("start, stop, and delete validate Codespace names and use correct methods",
   const calls: Array<{ url: string; method: string }> = [];
   const fetchImpl: typeof fetch = async (input, init) => {
     calls.push({ url: String(input), method: init?.method ?? "GET" });
-    if (init?.method === "DELETE") return new Response(null, { status: 204 });
+    if (init?.method === "DELETE") return new Response(null, { status: 202 });
     return new Response(JSON.stringify({ id: 1, name: "warm-river", state: "Available" }), { status: 200 });
   };
   await startCodespace("token", "warm-river", { fetchImpl });
