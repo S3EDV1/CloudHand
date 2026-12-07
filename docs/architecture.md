@@ -113,6 +113,7 @@ Implemented in the open PR stack:
 - Same-origin checks for mutating browser requests, per-user API rate limits, and audit events for Codespaces mutations and account unlink.
 - A portable Node.js control-plane host backed by SQLite, applying numbered migrations and enforcing restrictive database file permissions.
 - Tenant-scoped active-session listing, revocation of other sessions while preserving the current session, and a latest-50 audit-history API.
+- An optional stateless Streamable HTTP MCP preview for one Codespace process, protected by a fixed-expiry bearer token, exact Host validation, optional Origin allowlisting, a 1 MiB body cap, and a per-process request limit. The forwarded port is private. This does not provide control-plane-issued token revocation, team authorization, or cross-user resource sharing.
 - A responsive dashboard with Arabic, English, Chinese, Dutch, and Japanese UI. The portable Node host serves it at `/` alongside same-origin API/auth routes; the separate Vercel preview is static and not connected to a live backend. A separately hosted dashboard needs a same-origin API/auth proxy.
 
 Still required before production:
