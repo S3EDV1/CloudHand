@@ -120,7 +120,7 @@ Still required before production:
 - Live GitHub OAuth, refresh-token rotation, token revocation, and Codespaces lifecycle tests against a configured GitHub App.
 - Proxy-aware per-client rate limits for Node-host deployments behind a reverse proxy; the Node host uses its immediate socket peer and does not trust arbitrary client-supplied IP headers.
 - An explicit audit-event retention policy and cleanup process; expired OAuth transactions, sessions, and rate-limit buckets are currently cleaned opportunistically.
-- Individual-session revocation and session-management audit events.
+- Audit-event retention/export policy and complete audit coverage for session-management events.
 - Authenticated remote MCP transport with short-lived workspace-scoped credentials, process/resource isolation, origin checks, rate limits, and cross-tenant tests. Do not expose the current stdio server over HTTP as-is.
 - Team/project sharing authorization and manager-defined roles.
 - An authenticated desktop viewer, evidence timeline, and tested Codespaces desktop lifecycle.
