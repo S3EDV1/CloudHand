@@ -104,6 +104,13 @@ test("portable Node host exposes tenant-scoped session and activity controls", a
       .run(currentHash, "tenant-session-a", now + 3600, new Date().toISOString());
     database.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
       .run(otherHash, "tenant-session-a", now + 3600, new Date().toISOString());
+    for (let index = 0; index < 51; index += 1) {
+      const token = `newer-session-${index}-123456789`;
+      const tokenHash = createHash("sha256").update(token).digest("base64url");
+      const createdAt = new Date(Date.now() + (index + 1) * 1000).toISOString();
+      database.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+        .run(tokenHash, "tenant-session-a", now + 3600, createdAt);
+    }
     database.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
       .run(tenantBHash, "tenant-session-b", now + 3600, new Date().toISOString());
     database.prepare("INSERT INTO audit_events (id, user_id, account_id, action, resource_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
@@ -121,7 +128,8 @@ test("portable Node host exposes tenant-scoped session and activity controls", a
     const sessionsResponse = await fetch(`${baseUrl}/api/sessions`, { headers });
     assert.equal(sessionsResponse.status, 200);
     const sessions = await sessionsResponse.json();
-    assert.equal(sessions.sessions.length, 2);
+    assert.equal(sessions.sessions.length, 50);
+    assert.equal(sessions.sessions[0].isCurrent, true);
     assert.equal(sessions.sessions.filter((session) => session.isCurrent).length, 1);
     assert.equal(sessions.sessions.some((session) => "token_hash" in session), false);
     assert.equal(database.prepare("SELECT COUNT(*) AS count FROM rate_limit_buckets WHERE bucket_key = ?").get("stale-key").count, 0);
@@ -149,7 +157,7 @@ test("portable Node host exposes tenant-scoped session and activity controls", a
       headers: { ...headers, Origin: "http://localhost:8787" },
     });
     assert.equal(revoked.status, 200);
-    assert.deepEqual(await revoked.json(), { revoked: 1 });
+    assert.deepEqual(await revoked.json(), { revoked: 52 });
 
     const remaining = await fetch(`${baseUrl}/api/sessions`, { headers });
     assert.equal((await remaining.json()).sessions.length, 1);
