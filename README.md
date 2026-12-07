@@ -19,6 +19,34 @@ MouseClick is a self-hostable cloud computer that AI assistants can control thro
 
 The redesign uses `@prefecthq/fastmcp-ts`, Prefect's official TypeScript counterpart to its Python FastMCP framework. The current migration keeps the existing TypeScript/Node browser and desktop adapters; it does not port the project to Python just to use the Python package.
 
+The MCP server currently runs over stdio by default. An optional authenticated Streamable HTTP preview is also available for one private Codespace workspace; it is not a multi-user service and must not be shared across users.
+
+### Optional authenticated FastMCP HTTP preview
+
+1. Generate a 256-bit bearer token and a seven-day expiry in the Codespace terminal:
+   ```bash
+   export MOUSECLICK_MCP_TOKEN="$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))")"
+   export MOUSECLICK_MCP_TOKEN_EXPIRES_AT="$(node -e "process.stdout.write(String(Math.floor(Date.now()/1000)+7*86400))")"
+   ```
+2. Copy the exact HTTPS origin shown for forwarded port **8788** in the Codespaces Ports tab, without a trailing path:
+   ```bash
+   export MOUSECLICK_MCP_PUBLIC_ORIGIN="https://YOUR-CODESPACE-8788-URL"
+   export HOST="0.0.0.0"
+   export PORT="8788"
+   ```
+3. If the MCP client sends an `Origin` header, set its exact origin:
+   ```bash
+   export MOUSECLICK_MCP_ALLOWED_ORIGINS="https://YOUR-MCP-CLIENT-ORIGIN"
+   ```
+4. Build and start the HTTP server:
+   ```bash
+   npm run build
+   npm run start:http
+   ```
+5. Configure the MCP client with `https://YOUR-CODESPACE-8788-URL/mcp` and the bearer token. Keep the Codespaces port visibility set to **Private**.
+
+The preview validates the bearer token and expiry, exact Host, optional exact Origin, a 1 MiB request-body cap, and a 120-request-per-minute per-process limit. The token is manually configured in the Codespace environment; the dashboard does not yet issue, list, rotate, or revoke MCP tokens. It is not a replacement for the planned project/team authorization model. Do not put the token in Git, screenshots, issue comments, or logs. Restart with a new token when it expires.
+
 The MCP server currently runs over stdio:
 
 ```bash
@@ -28,7 +56,7 @@ npm run build
 npm start
 ```
 
-Connect it to an MCP host that can launch local stdio servers inside the same Codespace. A Codespace does not automatically make its MCP server available to ChatGPT. Authenticated remote Streamable HTTP is not enabled yet and must not be exposed as a public endpoint.
+Connect it to an MCP host that can launch local stdio servers inside the same Codespace. A Codespace does not automatically make its MCP server available to ChatGPT. Remote Streamable HTTP is available only as a private single-workspace preview. It is not ready for public or multi-user hosting.
 
 ## Current browser and desktop tools
 
