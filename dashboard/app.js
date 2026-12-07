@@ -483,7 +483,7 @@ function renderSessions(sessions) {
   empty.classList.toggle("hidden", sessions.length > 0);
   sessions.forEach((session) => {
     const row = document.createElement("article");
-    row.className = "management-row";
+    row.className = "management-row session-management-row";
     const copy = document.createElement("div");
     copy.className = "management-copy";
     const title = document.createElement("strong");
