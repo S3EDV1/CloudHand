@@ -21,7 +21,7 @@ function createTestServer() {
   return server;
 }
 
-function initializeRequest(headers = {}) {
+function discoveryRequest(headers = {}) {
   return new Request("https://mcp.example.test/mcp", {
     method: "POST",
     headers: {
@@ -50,7 +50,7 @@ function initializeRequest(headers = {}) {
 test("remote MCP rejects requests without a bearer token", { timeout: 5000 }, async () => {
   const handler = await createAuthenticatedMcpHandler({ ...options, serverFactory: createTestServer });
   try {
-    const response = await handler.fetch(initializeRequest());
+    const response = await handler.fetch(discoveryRequest());
     assert.equal(response.status, 401);
     assert.match(response.headers.get("www-authenticate") ?? "", /Bearer/);
   } finally {
@@ -61,7 +61,7 @@ test("remote MCP rejects requests without a bearer token", { timeout: 5000 }, as
 test("remote MCP rejects invalid bearer tokens", { timeout: 5000 }, async () => {
   const handler = await createAuthenticatedMcpHandler({ ...options, serverFactory: createTestServer });
   try {
-    const response = await handler.fetch(initializeRequest({ Authorization: "Bearer wrong-token" }));
+    const response = await handler.fetch(discoveryRequest({ Authorization: "Bearer wrong-token" }));
     assert.equal(response.status, 401);
   } finally {
     await handler.close();
@@ -71,7 +71,7 @@ test("remote MCP rejects invalid bearer tokens", { timeout: 5000 }, async () => 
 test("remote MCP rejects an unexpected Host header", { timeout: 5000 }, async () => {
   const handler = await createAuthenticatedMcpHandler({ ...options, serverFactory: createTestServer });
   try {
-    const response = await handler.fetch(initializeRequest({
+    const response = await handler.fetch(discoveryRequest({
       Host: "attacker.example",
       Authorization: `Bearer ${TOKEN}`,
     }));
@@ -84,7 +84,7 @@ test("remote MCP rejects an unexpected Host header", { timeout: 5000 }, async ()
 test("remote MCP rejects an Origin outside the configured allowlist", { timeout: 5000 }, async () => {
   const handler = await createAuthenticatedMcpHandler({ ...options, serverFactory: createTestServer });
   try {
-    const response = await handler.fetch(initializeRequest({
+    const response = await handler.fetch(discoveryRequest({
       Origin: "https://attacker.example",
       Authorization: `Bearer ${TOKEN}`,
     }));
@@ -97,7 +97,7 @@ test("remote MCP rejects an Origin outside the configured allowlist", { timeout:
 test("remote MCP accepts a valid token and completes modern MCP discovery", { timeout: 5000 }, async () => {
   const handler = await createAuthenticatedMcpHandler({ ...options, serverFactory: createTestServer });
   try {
-    const response = await handler.fetch(initializeRequest({
+    const response = await handler.fetch(discoveryRequest({
       Origin: "https://client.example.test",
       Authorization: `Bearer ${TOKEN}`,
     }));
@@ -116,7 +116,7 @@ test("remote MCP rejects an expired bearer token", { timeout: 5000 }, async () =
     serverFactory: createTestServer,
   });
   try {
-    const response = await handler.fetch(initializeRequest({ Authorization: `Bearer ${TOKEN}` }));
+    const response = await handler.fetch(discoveryRequest({ Authorization: `Bearer ${TOKEN}` }));
     assert.equal(response.status, 401);
   } finally {
     await handler.close();
@@ -130,7 +130,7 @@ test("remote MCP rejects request bodies over the configured limit", { timeout: 5
     serverFactory: createTestServer,
   });
   try {
-    const response = await handler.fetch(initializeRequest({ Authorization: `Bearer ${TOKEN}` }));
+    const response = await handler.fetch(discoveryRequest({ Authorization: `Bearer ${TOKEN}` }));
     assert.equal(response.status, 413);
   } finally {
     await handler.close();
@@ -205,14 +205,14 @@ test("remote MCP rate limit applies only after bearer authentication", { timeout
     serverFactory: createTestServer,
   });
   try {
-    const invalid = await handler.fetch(initializeRequest({ Authorization: "Bearer invalid-token" }));
+    const invalid = await handler.fetch(discoveryRequest({ Authorization: "Bearer invalid-token" }));
     assert.equal(invalid.status, 401);
 
-    const valid = await handler.fetch(initializeRequest({ Authorization: `Bearer ${TOKEN}` }));
+    const valid = await handler.fetch(discoveryRequest({ Authorization: `Bearer ${TOKEN}` }));
     assert.equal(valid.status, 200);
     await valid.body?.cancel();
 
-    const limited = await handler.fetch(initializeRequest({ Authorization: `Bearer ${TOKEN}` }));
+    const limited = await handler.fetch(discoveryRequest({ Authorization: `Bearer ${TOKEN}` }));
     assert.equal(limited.status, 429);
     assert.equal(limited.headers.get("retry-after"), "60");
   } finally {
