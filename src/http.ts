@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { timingSafeEqual } from "node:crypto";
@@ -186,7 +187,7 @@ async function writeWebResponse(response: Response, nodeResponse: ServerResponse
     nodeResponse.end();
     return;
   }
-  Readable.fromWeb(response.body as import("node:stream/web").ReadableStream).pipe(nodeResponse);
+  await pipeline(Readable.fromWeb(response.body as import("node:stream/web").ReadableStream), nodeResponse);
 }
 
 export async function createNodeMcpHttpServer() {
@@ -227,6 +228,11 @@ export async function createNodeMcpHttpServer() {
         });
         await writeWebResponse(await handler.fetch(webRequest), response);
       } catch (error) {
+        if (response.destroyed || response.writableEnded) return;
+        if (response.headersSent) {
+          response.destroy(error instanceof Error ? error : undefined);
+          return;
+        }
         const statusCode = Number.isInteger((error as { statusCode?: number }).statusCode)
           ? (error as { statusCode: number }).statusCode
           : 500;
@@ -236,7 +242,7 @@ export async function createNodeMcpHttpServer() {
         response.end(JSON.stringify({
           error: statusCode === 413 ? "Request body too large." : "Internal server error.",
         }));
-        if (statusCode === 500) process.stderr.write("MouseClick remote MCP request failed.\n");
+        if (statusCode === 500) process.stderr.write("MouseClick remote MCP request failed.\\n");
       }
     })();
   });
