@@ -144,6 +144,9 @@ export async function createAuthenticatedMcpHandler(
     ...(options.tokenClaims ?? {}),
     ...(!options.tokenClaims?.workspaceId ? { workspaceId: "single-workspace-preview" } : {}),
   };
+  if (typeof verifiedClaims.workspaceId !== "string" || !verifiedClaims.workspaceId.trim()) {
+    throw new Error("Verified MCP token claims must include a non-empty workspaceId.");
+  }
   const runtimeWorkspaceId = typeof verifiedClaims.workspaceId === "string"
     ? verifiedClaims.workspaceId
     : "single-workspace-preview";
