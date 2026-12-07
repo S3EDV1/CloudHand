@@ -1,39 +1,42 @@
-# Cloudflare Worker control plane
+# MouseClick control plane
 
-This is an isolated Cloudflare Workers entry point. It uses Web Crypto and Web APIs; never import the Node.js MCP server or `node:crypto` modules into this runtime.
+The GitHub authentication and Codespaces API control plane can run on a regular Node.js host. Cloudflare Workers are not required.
 
-## Routes in this increment
+## Requirements
 
-- `GET /auth/github/start`: begin GitHub App user authorization with random state and PKCE S256.
-- `GET /auth/github/start?mode=link`: link another GitHub identity to the currently signed-in MouseClick user.
-- `GET /auth/github/callback`: verify browser-bound OAuth state, consume a short-lived one-time transaction, exchange the code server-side, verify the GitHub identity, and create/link the account.
-- `GET /api/me`: return the authenticated user and safe GitHub account metadata. Tokens are never returned.
-- `POST /auth/logout`: revoke the current server-side session.
+- Node.js 24.15.0 or newer for the self-hosted SQLite host (uses built-in `node:sqlite`; no SQLite npm package is installed). The existing MCP server remains compatible with Node.js 22+.
+- A persistent writable directory for the SQLite database.
+- HTTPS termination in production (for example, a reverse proxy). The Node process should normally bind to localhost behind that proxy.
+- Outbound HTTPS access to GitHub OAuth and REST APIs.
 
-## Configuration
+## Configure
 
-Bind a D1 database as `DB`. Configure Worker secrets/vars:
+Set these environment variables in the host's secret manager or shell. Do not commit them:
 
-- `GITHUB_CLIENT_ID`
-- `GITHUB_CLIENT_SECRET` (secret)
-- `TOKEN_ENCRYPTION_KEY` (secret: base64url encoding of exactly 32 random bytes)
-- `APP_BASE_URL` (canonical HTTPS origin)
+- `APP_BASE_URL`: canonical public HTTPS origin, for example `https://mouseclick.example.com`.
+- `GITHUB_CLIENT_ID`: GitHub App client ID.
+- `GITHUB_CLIENT_SECRET`: GitHub App client secret.
+- `TOKEN_ENCRYPTION_KEY`: base64url encoding of exactly 32 cryptographically random bytes.
+- `MOUSECLICK_DB_PATH`: optional persistent SQLite file path (default: `./data/mouseclick.sqlite`).
+- `HOST`: optional bind address (default: `127.0.0.1`).
+- `PORT`: optional port (default: `8787`).
 
-Never commit real values. The encryption key must be backed up securely; losing it makes stored GitHub tokens unrecoverable. Rotate it only with an explicit re-encryption migration.
+The GitHub App callback URL must be exactly `APP_BASE_URL/auth/github/callback`. Configure the GitHub App user authorization flow and only the repository/Codespaces permissions the user needs.
 
-Apply `migrations/0001_auth.sql` before routing traffic. See `wrangler.example.toml` for a configuration template.
+## Run
 
-## Security controls
+```bash
+npm ci
+npm run build:control-plane
+npm run start:control-plane
+```
 
-- Session cookies are Secure, HttpOnly, SameSite=Lax and host-scoped. Session tokens and OAuth state are stored only as SHA-256 hashes.
-- Every OAuth transaction has a separate short-lived HttpOnly browser-binding cookie, preventing a callback started in another browser from logging in or linking an account here.
-- PKCE verifiers and GitHub access/refresh tokens are encrypted with AES-256-GCM before D1 storage, using a fresh 96-bit IV per encryption.
-- OAuth transactions expire after 10 minutes and are consumed with a conditional single-use `DELETE ... RETURNING`.
-- GitHub identities are unique across MouseClick users. A linked identity cannot be silently transferred to another user.
-- Account reads are scoped by the authenticated internal user ID. Tokens are never sent to the browser.
+The server applies the existing SQL migration on startup, enables SQLite foreign keys and WAL, and restricts the database file permissions where supported. Back up the database and encryption key separately. Losing the encryption key makes stored GitHub tokens unrecoverable.
 
-## Not yet implemented
+## Deployment notes
 
-Token refresh/revocation, unlink-account, repository listing and permission verification, Codespaces lifecycle routes, rate limiting, CSRF protection for dashboard state-changing actions, audit logs, workspace records, remote MCP authorization, and dashboard UI. Do not deploy as a public beta until these are implemented and reviewed.
+This host is intentionally a normal long-running Node.js process, not an edge/serverless function. Put it behind HTTPS, preserve the SQLite file across restarts, restrict network access to the process, and do not expose the unauthenticated MCP stdio process over the network. The current remote MCP transport, authenticated desktop viewer, rate limits, token refresh/revocation, unlink-account flow, audit log, and team workspace authorization are not implemented by this host yet.
 
-The callback uses only the configured `APP_BASE_URL`; it never accepts a callback URL from request parameters.
+## Validation
+
+`npm run build:control-plane` type-checks and builds the Worker-compatible routes for Node. `npm run test:control-plane` runs a local SQLite migration and HTTP smoke test without contacting GitHub or creating a Codespace.

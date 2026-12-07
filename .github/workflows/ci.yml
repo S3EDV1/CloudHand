@@ -18,7 +18,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - name: Install desktop test dependencies
         run: |
           sudo apt-get update
@@ -29,6 +29,10 @@ jobs:
         run: npm run typecheck
       - name: Type check Cloudflare Worker
         run: npx tsc --noEmit -p worker/tsconfig.json
+      - name: Build portable Node control plane
+        run: npm run build:control-plane
+      - name: Test portable Node control plane
+        run: npm run test:control-plane
       - name: Validate D1 migration schema and foreign keys
         run: |
           python - <<'PY'
