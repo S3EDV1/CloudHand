@@ -458,7 +458,7 @@ body[dir="ltr"] .app-shell { flex-direction: row; }
   background: #fff7f8;
 }
 @media (max-width: 520px) {
-  .management-row:has(.session-revoke-button) {
+  .session-management-row {
     align-items: flex-start;
     flex-direction: column;
   }
