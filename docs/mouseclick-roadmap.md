@@ -61,6 +61,21 @@ The product must support **both live desktop viewing and screenshot-based AI vis
 - Establish a clear roadmap, security gates, and dashboard requirements.
 - Repository rename completed: `S3EDV1/MouseClick`. Keep documentation, package metadata, MCP metadata, and developer-container labels aligned with MouseClick.
 
+### Stage 1 — Prototype hardening (in progress)
+
+Implemented on the current visual-observation feature branch:
+- Add `desktop_observe`, which returns a real PNG plus capture timestamp and desktop dimensions.
+- Add opt-in Gemini screenshot analysis using `gemini-3.1-flash-lite`; external image upload is disabled by default and requires an explicit environment flag.
+- Add unit tests for cloud-vision opt-in, inline image request construction, provider errors, image-size limits, and screenshot metadata.
+- Replace the unauthenticated Xvfb `-ac` mode with a per-session Xauthority cookie.
+- Add a container smoke test that starts Xvfb/x11vnc/noVNC and checks the viewer page is served.
+
+Still not implemented or verified:
+- Actual interactive noVNC browser session in a live Codespace.
+- Dashboard-based viewer, screenshot evidence history, and automatic before/after action orchestration.
+- Production-grade per-user viewer authorization and multi-tenant isolation.
+- DNS-resolution-aware SSRF protection and container egress enforcement.
+
 ### Stage 1 — Prototype hardening
 
 - Review URL validation, redirects, DNS resolution, IPv4/IPv6 edge cases, browser downloads, and browser context lifecycle.
