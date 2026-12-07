@@ -1,0 +1,158 @@
+import { createServer } from "node:http";
+import { DatabaseSync } from "node:sqlite";
+import { chmod, mkdir, readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import worker from "./dist/index.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const MAX_BODY_BYTES = 1024 * 1024;
+
+function requiredEnv(name) {
+  const value = process.env[name]?.trim();
+  if (!value) throw new Error(`Missing required environment variable: ${name}`);
+  return value;
+}
+
+function createD1CompatibleDatabase(database) {
+  return {
+    prepare(query) {
+      const statement = database.prepare(query);
+      let values = [];
+      const prepared = {
+        bind(...nextValues) {
+          values = nextValues;
+          return prepared;
+        },
+        async first() {
+          return statement.get(...values) ?? null;
+        },
+        async run() {
+          const results = statement.all(...values);
+          const metadata = database.prepare("SELECT changes() AS changes").get();
+          return {
+            results,
+            success: true,
+            meta: { changes: Number(metadata?.changes ?? 0) },
+          };
+        },
+      };
+      return prepared;
+    },
+  };
+}
+
+async function readRequestBody(request) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += buffer.byteLength;
+    if (size > MAX_BODY_BYTES) throw Object.assign(new Error("Request body too large."), { statusCode: 413 });
+    chunks.push(buffer);
+  }
+  return Buffer.concat(chunks);
+}
+
+function incomingHeaders(request) {
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(request.headers)) {
+    if (value === undefined || ["host", "connection", "content-length", "transfer-encoding"].includes(name.toLowerCase())) continue;
+    if (Array.isArray(value)) {
+      for (const item of value) headers.append(name, item);
+    } else {
+      headers.set(name, value);
+    }
+  }
+  return headers;
+}
+
+async function handleRequest(request, response, env) {
+  try {
+    const method = request.method ?? "GET";
+    const body = method === "GET" || method === "HEAD" ? undefined : await readRequestBody(request);
+    const url = new URL(request.url ?? "/", env.APP_BASE_URL);
+    const webRequest = new Request(url, {
+      method,
+      headers: incomingHeaders(request),
+      ...(body?.byteLength ? { body } : {}),
+    });
+    const webResponse = await worker.fetch(webRequest, env);
+    response.statusCode = webResponse.status;
+    for (const [name, value] of webResponse.headers) {
+      if (name.toLowerCase() !== "set-cookie") response.setHeader(name, value);
+    }
+    const cookies = webResponse.headers.getSetCookie?.() ?? [];
+    if (cookies.length) response.setHeader("Set-Cookie", cookies);
+    const payload = method === "HEAD" ? null : Buffer.from(await webResponse.arrayBuffer());
+    response.end(payload);
+  } catch (error) {
+    const statusCode = Number.isInteger(error?.statusCode) ? error.statusCode : 500;
+    response.statusCode = statusCode;
+    response.setHeader("Content-Type", "application/json; charset=utf-8");
+    response.setHeader("Cache-Control", "no-store");
+    response.end(JSON.stringify({ error: statusCode === 413 ? "Request body too large." : "Internal server error." }));
+    if (statusCode === 500) process.stderr.write("MouseClick control-plane request failed.\n");
+  }
+}
+
+export async function createControlPlaneServer(options = {}) {
+  const appBaseUrl = options.appBaseUrl ?? requiredEnv("APP_BASE_URL");
+  const parsedBaseUrl = new URL(appBaseUrl);
+  if ((parsedBaseUrl.protocol !== "https:" && parsedBaseUrl.hostname !== "localhost") ||
+      parsedBaseUrl.username || parsedBaseUrl.password || parsedBaseUrl.search || parsedBaseUrl.hash) {
+    throw new Error("APP_BASE_URL must be a clean HTTPS origin (localhost is allowed for development).");
+  }
+
+  const dbPath = resolve(options.dbPath ?? process.env.MOUSECLICK_DB_PATH ?? "./data/mouseclick.sqlite");
+  await mkdir(dirname(dbPath), { recursive: true, mode: 0o700 });
+  const database = new DatabaseSync(dbPath);
+  database.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
+  const migration = await readFile(resolve(here, "migrations/0001_auth.sql"), "utf8");
+  database.exec(migration);
+  await chmod(dbPath, 0o600);
+
+  const env = {
+    DB: createD1CompatibleDatabase(database),
+    GITHUB_CLIENT_ID: options.githubClientId ?? requiredEnv("GITHUB_CLIENT_ID"),
+    GITHUB_CLIENT_SECRET: options.githubClientSecret ?? requiredEnv("GITHUB_CLIENT_SECRET"),
+    APP_BASE_URL: appBaseUrl,
+    TOKEN_ENCRYPTION_KEY: options.tokenEncryptionKey ?? requiredEnv("TOKEN_ENCRYPTION_KEY"),
+  };
+  const server = createServer((request, response) => {
+    void handleRequest(request, response, env);
+  });
+  return {
+    server,
+    close() {
+      return new Promise((resolveClose, rejectClose) => {
+        server.close((error) => {
+          if (error) rejectClose(error);
+          else {
+            database.close();
+            resolveClose();
+          }
+        });
+      });
+    },
+  };
+}
+
+const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  try {
+    const app = await createControlPlaneServer();
+    const host = process.env.HOST ?? "127.0.0.1";
+    const port = Number(process.env.PORT ?? "8787");
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PORT must be an integer between 1 and 65535.");
+    app.server.listen(port, host, () => {
+      process.stdout.write(`MouseClick control plane listening on http://${host}:${port}\n`);
+    });
+    const shutdown = () => app.close().then(() => process.exit(0)).catch(() => process.exit(1));
+    process.once("SIGINT", shutdown);
+    process.once("SIGTERM", shutdown);
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : "Failed to start MouseClick control plane."}\n`);
+    process.exitCode = 1;
+  }
+}
