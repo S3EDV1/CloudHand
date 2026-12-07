@@ -31,3 +31,5 @@ jobs:
         run: xvfb-run -a npm test
       - name: Build
         run: npm run build
+      - name: Build Codespaces container image
+        run: docker build -f .devcontainer/Dockerfile -t cloudhand-devcontainer .
