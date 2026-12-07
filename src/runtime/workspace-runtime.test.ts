@@ -76,6 +76,32 @@ test("browser and desktop adapters use one memoized workspace display", async ()
   await runtime.close();
 });
 
+test("runtime waits for in-flight work before closing its provisioned display exactly once", async () => {
+  const events: string[] = [];
+  let releaseOperation!: () => void;
+  const gate = new Promise<void>((resolve) => { releaseOperation = resolve; });
+  const runtime = new WorkspaceRuntime({
+    workspaceId: "workspace-cleanup",
+    display: ":888",
+    closeDisplay: async () => { events.push("display:close"); },
+  });
+
+  const operation = runtime.queue.run(async () => {
+    events.push("operation:start");
+    await gate;
+    events.push("operation:end");
+  });
+  await Promise.resolve();
+  const closing = runtime.close();
+  assert.deepEqual(events, ["operation:start"]);
+
+  releaseOperation();
+  await operation;
+  await closing;
+  await runtime.close();
+  assert.deepEqual(events, ["operation:start", "operation:end", "display:close"]);
+});
+
 test("runtime retries display resolution until the virtual desktop is ready", async () => {
   let display: string | undefined;
   const runtime = new WorkspaceRuntime({
