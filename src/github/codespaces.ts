@@ -1,5 +1,5 @@
 const GITHUB_API_URL = "https://api.github.com";
-const GITHUB_API_VERSION = "2022-11-28";
+const GITHUB_API_VERSION = "2026-03-10";
 
 export interface GitHubCodespace {
   id: number;
@@ -65,7 +65,9 @@ async function request<T>(
     ...(options.body ? { body: JSON.stringify(options.body) } : {}),
   });
 
-  if (response.status === 204) return undefined as T;
+  if (response.status === 204 || (response.status === 202 && options.method === "DELETE")) {
+    return undefined as T;
+  }
   const payload = await response.json().catch(() => null) as
     | T
     | { message?: string }
