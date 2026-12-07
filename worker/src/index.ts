@@ -245,8 +245,8 @@ async function finishOAuth(request: Request, env: Env): Promise<Response> {
 
   const session = randomToken(32);
   const sessionExpires = now + SESSION_TTL_SECONDS;
-  await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
-    .bind(await sha256(session), userId, sessionExpires, nowIso).run();
+  await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at, session_id) VALUES (?, ?, ?, ?, ?)")
+    .bind(await sha256(session), userId, sessionExpires, nowIso, randomToken(18)).run();
   return redirect(appUrl(env, "/dashboard"), [sessionCookie(session, SESSION_TTL_SECONDS), clearOAuthCookie]);
 }
 
@@ -534,12 +534,13 @@ async function listSessions(request: Request, env: Env): Promise<Response> {
   if (!rawToken) return json({ error: "Authentication required." }, 401);
   const currentTokenHash = await sha256(rawToken);
   const result = await env.DB.prepare(
-    "SELECT token_hash, created_at, expires_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY CASE WHEN token_hash = ? THEN 0 ELSE 1 END, created_at DESC LIMIT 50",
+    "SELECT identifiers.session_id, sessions.token_hash, sessions.created_at, sessions.expires_at FROM sessions JOIN session_identifiers AS identifiers ON identifiers.token_hash = sessions.token_hash WHERE sessions.user_id = ? AND sessions.expires_at > ? ORDER BY CASE WHEN sessions.token_hash = ? THEN 0 ELSE 1 END, sessions.created_at DESC LIMIT 50",
   ).bind(userId, Math.floor(Date.now() / 1000), currentTokenHash).run<{
-    token_hash: string; created_at: string; expires_at: number;
+    session_id: string; token_hash: string; created_at: string; expires_at: number;
   }>();
   return json({
     sessions: (result.results ?? []).map((session) => ({
+      sessionId: session.session_id,
       createdAt: session.created_at,
       expiresAt: session.expires_at,
       isCurrent: session.token_hash === currentTokenHash,
@@ -560,6 +561,25 @@ async function revokeOtherSessions(request: Request, env: Env): Promise<Response
     "DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?",
   ).bind(userId, currentTokenHash).run();
   return json({ revoked: result.meta?.changes ?? 0 });
+}
+
+async function revokeSession(request: Request, env: Env, sessionId: string): Promise<Response> {
+  if (!hasSameOrigin(request, env)) return json({ error: "Invalid request origin." }, 403);
+  const userId = await currentUser(request, env);
+  if (!userId) return json({ error: "Authentication required." }, 401);
+  const rateLimit = await enforceRateLimit(env, "session-revoke:" + userId, 5);
+  if (rateLimit) return rateLimit;
+  const rawToken = cookieValue(request, SESSION_COOKIE);
+  if (!rawToken) return json({ error: "Authentication required." }, 401);
+  const currentTokenHash = await sha256(rawToken);
+  const result = await env.DB.prepare(
+    "DELETE FROM sessions WHERE token_hash = (SELECT token_hash FROM session_identifiers WHERE session_id = ?) AND user_id = ? AND token_hash <> ?",
+  ).bind(sessionId, userId, currentTokenHash).run();
+  if ((result.meta?.changes ?? 0) === 0) return json({ error: "Session not found." }, 404);
+  await env.DB.prepare(
+    "INSERT INTO audit_events (id, user_id, account_id, action, resource_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+  ).bind(randomToken(18), userId, "security", "session.revoke", sessionId, Math.floor(Date.now() / 1000)).run();
+  return json({ revoked: true });
 }
 
 async function listActivity(request: Request, env: Env): Promise<Response> {
@@ -631,6 +651,8 @@ export default {
       if (request.method === "GET" && url.pathname === "/api/me") return await me(request, env);
       if (request.method === "GET" && url.pathname === "/api/sessions") return await listSessions(request, env);
       if (request.method === "POST" && url.pathname === "/api/sessions/revoke-others") return await revokeOtherSessions(request, env);
+      const revokeSessionMatch = url.pathname.match(/^\/api\/sessions\/([A-Za-z0-9_-]{16,64})$/);
+      if (request.method === "DELETE" && revokeSessionMatch) return await revokeSession(request, env, revokeSessionMatch[1]!);
       if (request.method === "GET" && url.pathname === "/api/activity") return await listActivity(request, env);
       const unlinkMatch = url.pathname.match(/^\/api\/github\/accounts\/([A-Za-z0-9_-]{12,64})$/);
       if (request.method === "DELETE" && unlinkMatch) return await unlinkGitHubAccount(request, env, unlinkMatch[1]!);
