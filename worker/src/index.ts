@@ -651,7 +651,7 @@ export default {
       if (request.method === "GET" && url.pathname === "/api/me") return await me(request, env);
       if (request.method === "GET" && url.pathname === "/api/sessions") return await listSessions(request, env);
       if (request.method === "POST" && url.pathname === "/api/sessions/revoke-others") return await revokeOtherSessions(request, env);
-      const revokeSessionMatch = url.pathname.match(/^\\/api\\/sessions\\/([A-Za-z0-9_-]{16,64})$/);
+      const revokeSessionMatch = url.pathname.match(/^\/api\/sessions\/([A-Za-z0-9_-]{16,64})$/);
       if (request.method === "DELETE" && revokeSessionMatch) return await revokeSession(request, env, revokeSessionMatch[1]!);
       if (request.method === "GET" && url.pathname === "/api/activity") return await listActivity(request, env);
       const unlinkMatch = url.pathname.match(/^\/api\/github\/accounts\/([A-Za-z0-9_-]{12,64})$/);
