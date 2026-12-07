@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
-import { chmod, mkdir, readFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, readdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import worker from "./dist/index.js";
@@ -124,8 +124,9 @@ export async function createControlPlaneServer(options = {}) {
   await mkdir(dirname(dbPath), { recursive: true, mode: 0o700 });
   const database = new DatabaseSync(dbPath);
   database.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
-  const migration = await readFile(resolve(here, "migrations/0001_auth.sql"), "utf8");
-  database.exec(migration);
+  const migrationDirectory = resolve(here, "migrations");
+  const migrations = (await readdir(migrationDirectory)).filter((name) => /^\d+_.*\.sql$/.test(name)).sort();
+  for (const migrationName of migrations) database.exec(await readFile(resolve(migrationDirectory, migrationName), "utf8"));
   if (process.platform !== "win32") await chmod(dbPath, 0o600);
 
   const env = {

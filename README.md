@@ -4,7 +4,7 @@
 
 MouseClick is an experimental, self-hostable computer environment exposed to AI assistants through the Model Context Protocol (MCP). The long-term goal is a separate Linux cloud desktop with a real browser, screen visibility, mouse, keyboard, and persistent workspace. It does **not** control your personal computer.
 
-> **Status: early prototype.** Browser automation and desktop controls are implemented. The open feature PR adds a separate Cloudflare Worker with GitHub App login, D1 sessions, encrypted linked-account tokens, and account-scoped Codespaces APIs. It is not deployed or production-ready; dashboard, remote MCP, token lifecycle, rate limits, audit events, and full cross-tenant testing remain incomplete.
+> **Status: early prototype.** Browser automation, virtual-desktop controls, GitHub App authentication, account-scoped Codespaces APIs, a portable Node.js control plane, token refresh/revocation, account unlinking, persistent rate limits, and audit events are implemented in the open PR stack. The latest CI run passes, but the changes are not merged or deployed. Live GitHub App/OAuth testing, refresh-race testing, public-edge abuse protection, dashboard, authenticated remote MCP, and team workspace authorization remain incomplete.
 
 ## Non-negotiable constraints
 
@@ -116,17 +116,20 @@ Read [SECURITY.md](SECURITY.md) before exposing any service publicly. Never put 
 No license has been selected yet. Until one is added, the repository is public but reuse is not automatically granted.
 
 
-## GitHub authentication and Codespaces integration (open feature PR)
+## GitHub authentication and Codespaces integration (open PR stack)
 
-The branch adds a separate Cloudflare Worker control plane under `worker/`:
+The implementation under `worker/` provides a portable Node.js control plane and an optional Cloudflare Worker adapter:
 
 - GitHub App user authorization with PKCE S256, single-use OAuth transactions, and browser-binding cookies.
 - GitHub-only MouseClick sign-in and multiple linked GitHub identities per MouseClick user.
-- D1-backed users, GitHub accounts, OAuth transactions, and sessions.
+- D1/SQLite-backed users, GitHub accounts, OAuth transactions, sessions, rate-limit buckets, and audit events.
 - AES-256-GCM encryption for GitHub access/refresh tokens and temporary PKCE verifiers.
 - HttpOnly, Secure, SameSite=Lax session cookies; token values are never returned to the browser.
+- Expiring GitHub App user-token refresh and grant revocation on account unlink.
 - Account-scoped repository listing and Codespaces list/create/start/stop/delete API routes. Create verifies repository access with the selected account; deletion requires explicit confirmation.
+- Persistent per-account request limits and audit records for successful Codespaces mutations and account unlinking.
+- Streaming 8 KB request-body enforcement for Codespaces creation.
 
-See [worker/README.md](worker/README.md), [the D1 migration](worker/migrations/0001_auth.sql), and [the implementation notes](docs/github-auth-codespaces.md).
+See [worker/README.md](worker/README.md), [the D1 migrations](worker/migrations/), [the backend security status](docs/backend-security-status.md), and [the implementation notes](docs/github-auth-codespaces.md).
 
-The branch is not deployed. It requires a configured GitHub App, D1 database, Worker secrets, and exact callback URL. Token refresh/revocation, unlinking, rate limiting, audit events, full cross-tenant integration tests, the dashboard, and authenticated remote MCP remain follow-up work.
+The PR stack is not merged or deployed. It requires a configured GitHub App, persistent database, secrets, HTTPS, and the exact callback URL. CI covers local tests and the desktop/noVNC container smoke test; it does not replace live GitHub OAuth, refresh-token rotation, grant revocation, multi-account tenant-isolation, refresh-race, or real Codespaces billing/lifecycle tests. Public deployment still needs unauthenticated OAuth abuse protection and data-retention policies. The dashboard, authenticated remote MCP, and team workspace authorization remain follow-up work.

@@ -28,7 +28,7 @@ const SESSION_COOKIE = "__Host-mouseclick_session";
 const OAUTH_COOKIE_PREFIX = "__Host-mouseclick_oauth_";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 const OAUTH_TTL_SECONDS = 10 * 60;
-const GITHUB_API_VERSION = "2022-11-28";
+const GITHUB_API_VERSION = "2026-03-10";
 
 function toBase64Url(bytes: Uint8Array): string {
   let binary = "";
@@ -137,6 +137,7 @@ async function beginOAuth(request: Request, env: Env): Promise<Response> {
   authorize.searchParams.set("code_challenge", pkce.challenge);
   authorize.searchParams.set("code_challenge_method", "S256");
   authorize.searchParams.set("allow_signup", "false");
+  authorize.searchParams.set("scope", "offline_access");
   return redirect(authorize.toString(), [oauthCookie(id, browserBinding, OAUTH_TTL_SECONDS)]);
 }
 async function exchangeCode(env: Env, code: string, verifier: string): Promise<GitHubTokenResponse> {
@@ -240,16 +241,82 @@ async function finishOAuth(request: Request, env: Env): Promise<Response> {
   return redirect(appUrl(env, "/dashboard"), [sessionCookie(session, SESSION_TTL_SECONDS), clearOAuthCookie]);
 }
 
-interface StoredAccountToken { access_token_ciphertext: string; }
+interface StoredAccountToken {
+  access_token_ciphertext: string;
+  refresh_token_ciphertext: string | null;
+  access_expires_at: number | null;
+  refresh_expires_at: number | null;
+}
+interface GitHubRefreshResponse extends GitHubTokenResponse {
+  error?: string;
+  error_description?: string;
+}
+async function refreshGitHubAccountToken(
+  env: Env,
+  accountId: string,
+  account: StoredAccountToken,
+): Promise<string | Response> {
+  const now = Math.floor(Date.now() / 1000);
+  if (!account.refresh_token_ciphertext || (account.refresh_expires_at !== null && account.refresh_expires_at <= now)) {
+    return json({ error: "GitHub authorization expired. Reconnect this account." }, 401);
+  }
+  const oldRefreshToken = await decryptSecret(account.refresh_token_ciphertext, env.TOKEN_ENCRYPTION_KEY);
+  const refreshUrl = new URL("https://github.com/login/oauth/access_token");
+  refreshUrl.searchParams.set("client_id", env.GITHUB_CLIENT_ID);
+  refreshUrl.searchParams.set("client_secret", env.GITHUB_CLIENT_SECRET);
+  refreshUrl.searchParams.set("grant_type", "refresh_token");
+  refreshUrl.searchParams.set("refresh_token", oldRefreshToken);
+  const response = await fetch(refreshUrl, {
+    method: "POST",
+    headers: { Accept: "application/json" },
+  });
+  const payload = await response.json().catch(() => null) as GitHubRefreshResponse | null;
+  if (!response.ok || !payload || payload.error || !payload.access_token ||
+      !payload.refresh_token || !payload.expires_in || !payload.refresh_token_expires_in) {
+    const latest = await env.DB.prepare(
+      "SELECT access_token_ciphertext, refresh_token_ciphertext, access_expires_at, refresh_expires_at FROM github_accounts WHERE id = ?",
+    ).bind(accountId).first<StoredAccountToken>();
+    if (latest?.access_expires_at && latest.access_expires_at > Math.floor(Date.now() / 1000) + 30) {
+      return decryptSecret(latest.access_token_ciphertext, env.TOKEN_ENCRYPTION_KEY);
+    }
+    return json({ error: "GitHub authorization expired or was revoked. Reconnect this account." }, 401);
+  }
+  const accessCiphertext = await encryptSecret(payload.access_token, env.TOKEN_ENCRYPTION_KEY);
+  const refreshCiphertext = await encryptSecret(payload.refresh_token, env.TOKEN_ENCRYPTION_KEY);
+  const updated = await env.DB.prepare(
+    "UPDATE github_accounts SET access_token_ciphertext = ?, refresh_token_ciphertext = ?, access_expires_at = ?, refresh_expires_at = ?, updated_at = ? WHERE id = ? AND refresh_token_ciphertext = ?",
+  ).bind(
+    accessCiphertext, refreshCiphertext, now + payload.expires_in,
+    now + payload.refresh_token_expires_in, new Date().toISOString(),
+    accountId, account.refresh_token_ciphertext,
+  ).run();
+  if ((updated.meta?.changes ?? 0) === 0) {
+    const latest = await env.DB.prepare(
+      "SELECT access_token_ciphertext, refresh_token_ciphertext, access_expires_at, refresh_expires_at FROM github_accounts WHERE id = ?",
+    ).bind(accountId).first<StoredAccountToken>();
+    if (latest?.access_expires_at && latest.access_expires_at > Math.floor(Date.now() / 1000) + 30) {
+      return decryptSecret(latest.access_token_ciphertext, env.TOKEN_ENCRYPTION_KEY);
+    }
+    return json({ error: "GitHub token rotation conflicted. Reconnect this account." }, 409);
+  }
+  return payload.access_token;
+}
 async function selectedAccountToken(request: Request, env: Env, accountId: string): Promise<{ token: string } | Response> {
   const userId = await currentUser(request, env);
   if (!userId) return json({ error: "Authentication required." }, 401);
   if (!/^[A-Za-z0-9_-]{12,64}$/.test(accountId)) return json({ error: "Invalid GitHub account ID." }, 400);
   const account = await env.DB.prepare(
-    "SELECT access_token_ciphertext FROM github_accounts WHERE id = ? AND user_id = ?",
+    "SELECT access_token_ciphertext, refresh_token_ciphertext, access_expires_at, refresh_expires_at FROM github_accounts WHERE id = ? AND user_id = ?",
   ).bind(accountId, userId).first<StoredAccountToken>();
   if (!account) return json({ error: "GitHub account not found for this user." }, 404);
-  return { token: await decryptSecret(account.access_token_ciphertext, env.TOKEN_ENCRYPTION_KEY) };
+  const readLimit = await enforceRateLimit(env, "github-read:" + userId + ":" + accountId, 120);
+  if (readLimit) return readLimit;
+  const now = Math.floor(Date.now() / 1000);
+  if (account.access_expires_at === null || account.access_expires_at > now + 60) {
+    return { token: await decryptSecret(account.access_token_ciphertext, env.TOKEN_ENCRYPTION_KEY) };
+  }
+  const refreshed = await refreshGitHubAccountToken(env, accountId, account);
+  return typeof refreshed === "string" ? { token: refreshed } : refreshed;
 }
 async function githubApi(token: string, path: string, method = "GET", body?: unknown): Promise<{ response: Response; payload: unknown }> {
   const response = await fetch(`https://api.github.com${path}`, {
@@ -270,6 +337,41 @@ function githubFailure(status: number, payload: unknown): Response {
     ? payload.message : "GitHub API request failed.";
   return json({ error: message }, status);
 }
+async function enforceRateLimit(env: Env, key: string, limit: number): Promise<Response | null> {
+  const now = Math.floor(Date.now() / 1000);
+  const windowStart = Math.floor(now / 60) * 60;
+  await env.DB.prepare(
+    "INSERT INTO rate_limit_buckets (bucket_key, window_start, request_count) VALUES (?, ?, 1) " +
+    "ON CONFLICT(bucket_key, window_start) DO UPDATE SET request_count = request_count + 1",
+  ).bind(key, windowStart).run();
+  const row = await env.DB.prepare(
+    "SELECT request_count FROM rate_limit_buckets WHERE bucket_key = ? AND window_start = ?",
+  ).bind(key, windowStart).first<{ request_count: number }>();
+  if (!row || !Number.isInteger(row.request_count)) throw new Error("Rate-limit storage did not return a valid counter.");
+  if (row.request_count <= limit) return null;
+  return json(
+    { error: "Too many requests. Try again shortly." },
+    429,
+    { "Retry-After": String(60 - (now - windowStart)) },
+  );
+}
+async function recordAudit(
+  env: Env,
+  userId: string,
+  accountId: string,
+  action: string,
+  resourceId: string | null,
+): Promise<void> {
+  try {
+    await env.DB.prepare(
+      "INSERT INTO audit_events (id, user_id, account_id, action, resource_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    ).bind(randomToken(18), userId, accountId, action, resourceId, Math.floor(Date.now() / 1000)).run();
+  } catch {
+    // Do not turn a completed GitHub mutation into an apparent failure that a client might retry.
+    console.error("MouseClick audit event write failed.");
+  }
+}
+
 function hasSameOrigin(request: Request, env: Env): boolean {
   const origin = request.headers.get("Origin");
   if (!origin) return false;
@@ -303,13 +405,52 @@ async function listAccountCodespaces(request: Request, env: Env, accountId: stri
   }
   return json(result.payload);
 }
+async function readLimitedRequestBody(request: Request, maxBytes: number): Promise<{ text: string } | Response> {
+  const contentLength = request.headers.get("Content-Length");
+  if (contentLength !== null) {
+    const declaredLength = Number(contentLength);
+    if (!Number.isSafeInteger(declaredLength) || declaredLength < 0) {
+      return json({ error: "Invalid Content-Length header." }, 400);
+    }
+    if (declaredLength > maxBytes) return json({ error: "Request body is too large." }, 413);
+  }
+  if (!request.body) return { text: "" };
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      size += part.value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return json({ error: "Request body is too large." }, 413);
+      }
+      chunks.push(part.value);
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+  } catch {
+    return json({ error: "Request body is invalid or could not be read." }, 400);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 async function createAccountCodespace(request: Request, env: Env, accountId: string): Promise<Response> {
   if (!hasSameOrigin(request, env)) return json({ error: "Invalid request origin." }, 403);
   if (!request.headers.get("Content-Type")?.toLowerCase().startsWith("application/json")) {
     return json({ error: "Content-Type must be application/json." }, 415);
   }
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > 8192) return json({ error: "Request body is too large." }, 413);
+  const limitedBody = await readLimitedRequestBody(request, 8192);
+  if (limitedBody instanceof Response) return limitedBody;
+  const raw = limitedBody.text;
   let body: Record<string, unknown>;
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -327,6 +468,8 @@ async function createAccountCodespace(request: Request, env: Env, accountId: str
 
   const selected = await selectedAccountToken(request, env, accountId);
   if (selected instanceof Response) return selected;
+  const mutationLimit = await enforceRateLimit(env, "codespace-create:" + accountId, 5);
+  if (mutationLimit) return mutationLimit;
   const repoCheck = await githubApi(selected.token, `/repositories/${Number(repositoryId)}`);
   if (!repoCheck.response.ok) return githubFailure(repoCheck.response.status, repoCheck.payload);
   const createBody: Record<string, unknown> = { repository_id: Number(repositoryId) };
@@ -336,6 +479,8 @@ async function createAccountCodespace(request: Request, env: Env, accountId: str
   if (body.idleTimeoutMinutes !== undefined) createBody.idle_timeout_minutes = body.idleTimeoutMinutes;
   const result = await githubApi(selected.token, "/user/codespaces", "POST", createBody);
   if (!result.response.ok) return githubFailure(result.response.status, result.payload);
+  const userId = await currentUser(request, env);
+  if (userId) await recordAudit(env, userId, accountId, "codespace.create", String(repositoryId));
   return json({ codespace: result.payload, accepted: true }, result.response.status);
 }
 async function changeCodespaceState(request: Request, env: Env, accountId: string, name: string, action: "start" | "stop" | "delete"): Promise<Response> {
@@ -343,6 +488,8 @@ async function changeCodespaceState(request: Request, env: Env, accountId: strin
   if (!/^[A-Za-z0-9-]{1,64}$/.test(name)) return json({ error: "Invalid Codespace name." }, 400);
   const selected = await selectedAccountToken(request, env, accountId);
   if (selected instanceof Response) return selected;
+  const mutationLimit = await enforceRateLimit(env, "codespace-state:" + accountId, 10);
+  if (mutationLimit) return mutationLimit;
   if (action === "delete") {
     if (!request.headers.get("Content-Type")?.toLowerCase().startsWith("application/json")) return json({ error: "Explicit JSON confirmation is required." }, 415);
     let confirmation: unknown;
@@ -354,6 +501,8 @@ async function changeCodespaceState(request: Request, env: Env, accountId: strin
   const path = `/user/codespaces/${encodeURIComponent(name)}${action === "delete" ? "" : `/${action}`}`;
   const result = await githubApi(selected.token, path, action === "delete" ? "DELETE" : "POST");
   if (!result.response.ok) return githubFailure(result.response.status, result.payload);
+  const userId = await currentUser(request, env);
+  if (userId) await recordAudit(env, userId, accountId, "codespace." + action, name);
   if (action === "delete") return json({ accepted: true, name }, result.response.status === 204 ? 200 : result.response.status);
   return json({ accepted: true, codespace: result.payload }, result.response.status);
 }
@@ -365,6 +514,39 @@ async function me(request: Request, env: Env): Promise<Response> {
     "SELECT id, github_user_id, login, avatar_url, access_expires_at, refresh_expires_at, created_at FROM github_accounts WHERE user_id = ? ORDER BY created_at ASC",
   ).bind(userId).run<{ id: string; github_user_id: number; login: string; avatar_url: string | null; access_expires_at: number | null; refresh_expires_at: number | null; created_at: string }>();
   return json({ userId, githubAccounts: accounts.results ?? [] });
+}
+async function unlinkGitHubAccount(request: Request, env: Env, accountId: string): Promise<Response> {
+  if (!hasSameOrigin(request, env)) return json({ error: "Invalid request origin." }, 403);
+  const userId = await currentUser(request, env);
+  if (!userId) return json({ error: "Authentication required." }, 401);
+  if (!/^[A-Za-z0-9_-]{12,64}$/.test(accountId)) return json({ error: "Invalid GitHub account ID." }, 400);
+  const unlinkLimit = await enforceRateLimit(env, "account-unlink:" + userId, 5);
+  if (unlinkLimit) return unlinkLimit;
+  const account = await env.DB.prepare(
+    "SELECT access_token_ciphertext FROM github_accounts WHERE id = ? AND user_id = ?",
+  ).bind(accountId, userId).first<{ access_token_ciphertext: string }>();
+  if (!account) return json({ error: "GitHub account not found for this user." }, 404);
+  const token = await decryptSecret(account.access_token_ciphertext, env.TOKEN_ENCRYPTION_KEY);
+  const credentials = btoa(env.GITHUB_CLIENT_ID + ":" + env.GITHUB_CLIENT_SECRET);
+  const revoke = await fetch(
+    "https://api.github.com/applications/" + encodeURIComponent(env.GITHUB_CLIENT_ID) + "/grant",
+    {
+      method: "DELETE",
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: "Basic " + credentials,
+        "Content-Type": "application/json",
+        "X-GitHub-Api-Version": GITHUB_API_VERSION,
+      },
+      body: JSON.stringify({ access_token: token }),
+    },
+  );
+  if (revoke.status !== 204) {
+    return json({ error: "GitHub did not confirm token revocation. The account was not unlinked." }, 502);
+  }
+  await env.DB.prepare("DELETE FROM github_accounts WHERE id = ? AND user_id = ?").bind(accountId, userId).run();
+  await recordAudit(env, userId, accountId, "github_account.unlink", null);
+  return json({ ok: true, revoked: true });
 }
 async function logout(request: Request, env: Env): Promise<Response> {
   const raw = cookieValue(request, SESSION_COOKIE);
@@ -379,6 +561,8 @@ export default {
       if (request.method === "GET" && url.pathname === "/auth/github/start") return await beginOAuth(request, env);
       if (request.method === "GET" && url.pathname === "/auth/github/callback") return await finishOAuth(request, env);
       if (request.method === "GET" && url.pathname === "/api/me") return await me(request, env);
+      const unlinkMatch = url.pathname.match(/^\/api\/github\/accounts\/([A-Za-z0-9_-]{12,64})$/);
+      if (request.method === "DELETE" && unlinkMatch) return await unlinkGitHubAccount(request, env, unlinkMatch[1]!);
       const reposMatch = url.pathname.match(/^\/api\/github\/accounts\/([A-Za-z0-9_-]{12,64})\/repositories$/);
       if (request.method === "GET" && reposMatch) return await listAccountRepositories(request, env, reposMatch[1]!);
       const spacesMatch = url.pathname.match(/^\/api\/github\/accounts\/([A-Za-z0-9_-]{12,64})\/codespaces$/);
