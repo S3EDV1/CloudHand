@@ -21,11 +21,11 @@ export function createAuthenticatedRuntimeResolver(
 
     const userId = auth.claims.userId;
     const workspaceId = auth.claims.workspaceId;
-    if (typeof userId !== "string" || !userId.trim()) {
-      throw new Error("Verified MCP token is missing the userId claim.");
+    if (typeof userId !== "string" || !userId.trim() || userId !== userId.trim()) {
+      throw new Error("Verified MCP token is missing or has an invalid userId claim.");
     }
-    if (typeof workspaceId !== "string" || !workspaceId.trim()) {
-      throw new Error("Verified MCP token is missing the workspaceId claim.");
+    if (typeof workspaceId !== "string" || !workspaceId.trim() || workspaceId !== workspaceId.trim()) {
+      throw new Error("Verified MCP token is missing or has an invalid workspaceId claim.");
     }
 
     if (!await authorizeWorkspace(context, userId, workspaceId)) {
