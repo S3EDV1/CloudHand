@@ -33,3 +33,35 @@ jobs:
         run: npm run build
       - name: Build Codespaces container image
         run: docker build -f .devcontainer/Dockerfile -t mouseclick-devcontainer .devcontainer
+      - name: Smoke test protected desktop and noVNC startup
+        run: |
+          set -euo pipefail
+          cleanup() {
+            docker rm -f mouseclick-desktop-smoke >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker run -d --name mouseclick-desktop-smoke \
+            -p 127.0.0.1:6080:6080 \
+            -e CLOUDHAND_VNC_PASSWORD='ci-only-test-password' \
+            --entrypoint /bin/bash \
+            mouseclick-devcontainer -lc 'mouseclick-start-desktop'
+          for attempt in $(seq 1 20); do
+            if docker exec mouseclick-desktop-smoke pgrep -x Xvfb >/dev/null \
+              && docker exec mouseclick-desktop-smoke pgrep -x x11vnc >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          docker exec mouseclick-desktop-smoke pgrep -x Xvfb
+          docker exec mouseclick-desktop-smoke pgrep -x x11vnc
+          curl --fail --silent --show-error --retry 15 --retry-connrefused \
+            --retry-delay 1 http://127.0.0.1:6080/vnc.html -o /dev/null
+          websocket_response="$(curl --silent --show-error --http1.1 --include --no-buffer \
+            --max-time 2 \
+            -H 'Connection: Upgrade' \
+            -H 'Upgrade: websocket' \
+            -H 'Sec-WebSocket-Version: 13' \
+            -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+            http://127.0.0.1:6080/websockify || true)"
+          printf '%s' "$websocket_response" | grep -a -q '101 Switching Protocols'
+          printf '%s' "$websocket_response" | grep -a -q 'RFB 003.'

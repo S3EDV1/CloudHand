@@ -10,6 +10,7 @@ import {
   readPageState,
   typeText,
 } from "./browser/session.js";
+import { observeDesktop } from "./desktop/observe.js";
 import {
   captureDesktopScreenshot,
   clickMouse,
@@ -203,6 +204,34 @@ server.registerTool(
         data: screenshot.toString("base64"),
         mimeType: "image/png",
       }],
+    };
+  },
+);
+
+server.registerTool(
+  "desktop_observe",
+  {
+    description: "Capture the full virtual desktop and optionally analyze the screenshot with Google Gemini. Cloud upload is disabled unless MOUSECLICK_ENABLE_CLOUD_VISION=true is explicitly set.",
+    inputSchema: z.object({
+      question: z.string().max(2_000).optional(),
+    }),
+  },
+  async ({ question }) => {
+    const result = await observeDesktop(question);
+    const status = [
+      `Captured at: ${result.capturedAt}`,
+      `Desktop size: ${result.size.width}x${result.size.height}`,
+      result.analysis ? `AI visual analysis:\n${result.analysis}` : result.notice ?? "Screenshot captured; no analysis was returned.",
+    ].join("\n");
+    return {
+      content: [
+        { type: "text", text: status },
+        {
+          type: "image",
+          data: result.screenshot.toString("base64"),
+          mimeType: "image/png",
+        },
+      ],
     };
   },
 );

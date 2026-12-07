@@ -32,7 +32,8 @@ The MCP server currently provides:
 | `desktop_scroll` | Scroll up or down |
 | `desktop_type_text` | Type text into the focused desktop application |
 | `desktop_press_key` | Press a key or shortcut |
-| `desktop_screenshot` | Capture the full virtual desktop |
+| `desktop_screenshot` | Capture the full virtual desktop as an image |
+| `desktop_observe` | Capture the desktop and optionally analyze the image with Gemini vision |
 
 The browser is launched headless by default. Set `CLOUDHAND_HEADLESS=false` only when a graphical display is available. The `CLOUDHAND_*` environment variable prefix is retained temporarily for compatibility with existing Codespaces.
 
@@ -68,6 +69,21 @@ The Dev Container includes an experimental XFCE + Xvfb + x11vnc + noVNC setup. I
    ```
 
 This preview lets you see the same Chromium display used by the browser tools. The desktop MCP tools can also move and click the pointer, scroll, type, press keys, and capture the full desktop. They require the virtual display to be running and the MCP process to use `DISPLAY=:1`.
+
+### Optional AI vision analysis
+
+The `desktop_observe` MCP tool always returns the actual captured PNG. By default it does **not** upload the screenshot to any external service.
+
+To explicitly enable cloud analysis with the Gemini Developer API, configure a Gemini API key from a project that has no billing enabled, then set:
+
+```bash
+export GEMINI_API_KEY='your-key'
+export MOUSECLICK_ENABLE_CLOUD_VISION=true
+```
+
+The integration is pinned to `gemini-3.1-flash-lite`, currently listed with free image-input pricing, but Google's free-tier access and quotas can change or be unavailable to a given project. There is no paid-model fallback or automatic retry. If the key belongs to a billing-enabled project, Google may apply that project's billing rules. Do not use a paid project if you require a hard no-spend boundary. Screenshots are sent to Google only after the explicit opt-in variable is enabled. Google's free-tier terms state that submitted content may be used to improve its products, so never send passwords, access tokens, private documents, or other sensitive screen content. See the [Gemini API pricing and free-tier table](https://ai.google.dev/gemini-api/docs/pricing). This environment-variable key is suitable only for a self-hosted single-user prototype; a hosted multi-user service must not share the operator's key across tenants and needs a separate per-user authorization/BYOK design.
+
+The live human viewer remains the experimental noVNC preview through the private Codespaces port. It is not yet a production dashboard viewer.
 
 ## Development
 

@@ -63,6 +63,21 @@ The product must support **both live desktop viewing and screenshot-based AI vis
 
 ### Stage 1 — Prototype hardening
 
+Implemented in the visual-observation prototype branch:
+- Add `desktop_observe`, which returns a real PNG plus capture timestamp and desktop dimensions.
+- Add opt-in Gemini screenshot analysis using `gemini-3.1-flash-lite`; external image upload is disabled by default and requires an explicit environment flag.
+- Add unit tests for cloud-vision opt-in, inline image request construction, provider errors, image-size limits, and screenshot metadata.
+- Replace the unauthenticated Xvfb `-ac` mode with a per-session Xauthority cookie.
+- Add a container smoke test that starts Xvfb/x11vnc/noVNC and checks the viewer page is served.
+
+Still not implemented or verified:
+- Actual interactive noVNC browser session in a live Codespace.
+- Dashboard-based viewer, screenshot evidence history, and automatic before/after action orchestration.
+- Production-grade per-user viewer authorization and multi-tenant isolation.
+- DNS-resolution-aware SSRF protection and container egress enforcement.
+
+### Remaining hardening tasks
+
 - Review URL validation, redirects, DNS resolution, IPv4/IPv6 edge cases, browser downloads, and browser context lifecycle.
 - Add focused unit tests and local-fixture integration tests for browser and desktop operations.
 - Ensure browser contexts and desktop sessions have explicit lifecycle cleanup.
