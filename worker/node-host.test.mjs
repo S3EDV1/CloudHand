@@ -110,6 +110,12 @@ test("portable Node host exposes tenant-scoped session and activity controls", a
       .run("event-a1", "tenant-session-a", "account-a", "codespace.create", "repo-42", now);
     database.prepare("INSERT INTO audit_events (id, user_id, account_id, action, resource_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
       .run("event-b1", "tenant-session-b", "account-b", "codespace.stop", "space-b", now);
+    database.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+      .run("expired-session-hash", "tenant-session-a", now - 1, new Date().toISOString());
+    database.prepare("INSERT INTO oauth_transactions (id, state_hash, browser_binding_hash, verifier_ciphertext, mode, user_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run("expired-oauth", "expired-state-hash", "expired-browser-hash", "encrypted-verifier", "login", null, now - 1, now - 100);
+    database.prepare("INSERT INTO rate_limit_buckets (bucket_key, window_start, request_count) VALUES (?, ?, ?)")
+      .run("stale-key", now - 180, 1);
 
     const headers = { Cookie: `__Host-mouseclick_session=${currentToken}` };
     const sessionsResponse = await fetch(`${baseUrl}/api/sessions`, { headers });
@@ -118,6 +124,12 @@ test("portable Node host exposes tenant-scoped session and activity controls", a
     assert.equal(sessions.sessions.length, 2);
     assert.equal(sessions.sessions.filter((session) => session.isCurrent).length, 1);
     assert.equal(sessions.sessions.some((session) => "token_hash" in session), false);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM rate_limit_buckets WHERE bucket_key = ?").get("stale-key").count, 0);
+
+    const oauthStart = await fetch(`${baseUrl}/auth/github/start`);
+    assert.equal(oauthStart.status, 302);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM sessions WHERE token_hash = ?").get("expired-session-hash").count, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM oauth_transactions WHERE id = ?").get("expired-oauth").count, 0);
 
     const activityResponse = await fetch(`${baseUrl}/api/activity`, { headers });
     assert.equal(activityResponse.status, 200);
