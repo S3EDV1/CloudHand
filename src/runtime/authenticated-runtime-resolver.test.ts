@@ -77,7 +77,7 @@ test("authorized members of one workspace share its runtime, while different wor
 
   authorized.delete("user-1:workspace-1");
   await assert.rejects(
-    resolveRuntime(context("user-1", "workspace-1")),
+    resolveRuntime(context("user-1", "workspace-1"), "read"),
     /not authorized/i,
   );
   assert.equal(registry.get({ workspaceId: "workspace-1" }), firstMember);
