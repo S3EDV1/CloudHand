@@ -245,7 +245,7 @@ export function createMouseClickServer(options: MouseClickServerOptions): FastMC
       input: z.object({ question: z.string().max(2_000).optional() }),
     },
     async ({ question }) => {
-      const runtime = await resolveRuntime("read");
+      const runtime = await resolveRuntime("control");
       const result = await observeDesktop(runtime.desktop, question);
       const status = [
         `Captured at: ${result.capturedAt}`,
