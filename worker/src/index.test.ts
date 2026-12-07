@@ -192,7 +192,7 @@ test("GitHub account unlink requires same-origin and revokes credentials before 
   let revokeCalled = false;
   globalThis.fetch = async (input, init) => {
     revokeCalled = true;
-    assert.equal(String(input), "https://api.github.com/applications/client-id/token");
+    assert.equal(String(input), "https://api.github.com/applications/client-id/grant");
     assert.equal(init?.method, "DELETE");
     assert.equal(JSON.parse(String(init?.body)).access_token, "github-user-token");
     return new Response(null, { status: 204 });
