@@ -14,7 +14,7 @@ The Worker routes are:
 - `GET /auth/github/start?mode=link`: start linking another GitHub identity; requires a current MouseClick session.
 - `GET /auth/github/callback`: validate state and browser binding, consume the transaction once, exchange the code server-side, verify the GitHub profile, then create/login or link the account.
 - `GET /api/me`: return the internal MouseClick user ID and safe linked-account metadata.
-- `GET /api/sessions`: list the current user's active sessions without returning token hashes.
+- `GET /api/sessions`: list up to 50 active sessions for the current user, prioritizing the current session and never returning token hashes.
 - `POST /api/sessions/revoke-others`: revoke all other sessions while preserving the current session; requires a matching same-origin request.
 - `GET /api/activity`: return the latest 50 audit events for the authenticated user only.
 - `POST /auth/logout`: revoke the current server-side session.
