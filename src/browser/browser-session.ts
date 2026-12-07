@@ -1,0 +1,129 @@
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { OperationQueue } from "../shared/operation-queue.js";
+import { validateBrowserUrl } from "../security/url-policy.js";
+import { discoverWebMcpToolsFromPage } from "./webmcp.js";
+
+export type BrowserLauncher = () => Promise<Browser>;
+
+export interface BrowserSessionOptions {
+  headless?: boolean;
+  launchBrowser?: BrowserLauncher;
+}
+
+export class BrowserSession {
+  private browser: Browser | undefined;
+  private context: BrowserContext | undefined;
+  private page: Page | undefined;
+  private readonly launchBrowser: BrowserLauncher;
+
+  constructor(
+    private readonly queue: OperationQueue,
+    options: BrowserSessionOptions = {},
+  ) {
+    this.launchBrowser = options.launchBrowser ?? (() => chromium.launch({
+      headless: options.headless ?? process.env.CLOUDHAND_HEADLESS !== "false",
+      args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    }));
+  }
+
+  private async getPageUnlocked(): Promise<Page> {
+    if (!this.browser || !this.browser.isConnected()) {
+      this.browser = await this.launchBrowser();
+      this.context = undefined;
+      this.page = undefined;
+    }
+
+    if (!this.context) {
+      this.context = await this.browser.newContext({
+        viewport: { width: 1365, height: 900 },
+        acceptDownloads: false,
+      });
+      await this.context.route("**/*", async (route) => {
+        try {
+          validateBrowserUrl(route.request().url());
+        } catch {
+          await route.abort("blockedbyclient");
+          return;
+        }
+        await route.continue();
+      });
+    }
+
+    if (!this.page || this.page.isClosed()) {
+      this.page = await this.context.newPage();
+      this.page.setDefaultTimeout(10_000);
+    }
+
+    return this.page;
+  }
+
+  async openPage(input: string): Promise<string> {
+    const url = validateBrowserUrl(input);
+    return this.queue.run(async () => {
+      const page = await this.getPageUnlocked();
+      await page.goto(url.toString(), { waitUntil: "domcontentloaded", timeout: 30_000 });
+      return page.url();
+    });
+  }
+
+  async clickElement(selector: string): Promise<string> {
+    return this.queue.run(async () => {
+      const page = await this.getPageUnlocked();
+      await page.locator(selector).first().click();
+      return `Clicked element matching selector: ${selector}`;
+    });
+  }
+
+  async typeText(selector: string, text: string): Promise<string> {
+    return this.queue.run(async () => {
+      const page = await this.getPageUnlocked();
+      await page.locator(selector).first().fill(text);
+      return `Filled element matching selector: ${selector}`;
+    });
+  }
+
+  async pressKey(key: string): Promise<string> {
+    return this.queue.run(async () => {
+      const page = await this.getPageUnlocked();
+      await page.keyboard.press(key);
+      return `Pressed key: ${key}`;
+    });
+  }
+
+  async readPageState(): Promise<{ url: string; title: string }> {
+    return this.queue.run(async () => {
+      const page = await this.getPageUnlocked();
+      return { url: page.url(), title: await page.title() };
+    });
+  }
+
+  async discoverWebMcpTools() {
+    return this.queue.run(async () => {
+      const page = await this.getPageUnlocked();
+      return discoverWebMcpToolsFromPage(page);
+    });
+  }
+
+  async captureScreenshot(): Promise<Buffer> {
+    return this.queue.run(async () => {
+      const page = await this.getPageUnlocked();
+      return page.screenshot({ type: "png", fullPage: false });
+    });
+  }
+
+  async closeBrowser(): Promise<void> {
+    await this.queue.run(() => this.closeUnlocked());
+  }
+
+  async closeRuntime(): Promise<void> {
+    await this.queue.close(() => this.closeUnlocked());
+  }
+
+  private async closeUnlocked(): Promise<void> {
+    const activeBrowser = this.browser;
+    this.browser = undefined;
+    this.context = undefined;
+    this.page = undefined;
+    if (activeBrowser?.isConnected()) await activeBrowser.close();
+  }
+}
