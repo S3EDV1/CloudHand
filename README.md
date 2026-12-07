@@ -176,7 +176,7 @@ New Codespaces keep GitHub’s **30-minute default idle timeout** until we verif
 
 Current included quota for personal accounts on GitHub Free is **120 core-hours and 15 GB-month of storage per month**. Core-hours scale with machine size: a 2-core machine uses 2 core-hours per running hour; a 4-core machine uses 4. Organization and enterprise plans do not include this personal free quota. These limits can change; check GitHub's [billing documentation](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces).
 
-MCP start/stop commands are planned but are not exposed yet. They depend on production per-user MCP credentials and server-side workspace ownership checks; the dashboard's existing controls remain the available lifecycle path until that secure bridge is implemented.
+MCP start/stop commands and the unattended session timer are not exposed yet. The timer must save workspace changes and receive a verified runtime acknowledgement before GitHub Stop; it must never delete the Codespace or create a Git commit/push automatically. See [the session timer and graceful-stop design](docs/session-timer-and-graceful-stop.md). The secure bridge, timer controller, and end-to-end tests are still incomplete.
 
 ## Free usage reality
 
