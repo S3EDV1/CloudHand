@@ -218,9 +218,11 @@ server.registerTool(
   },
   async ({ question }) => {
     const result = await observeDesktop(question);
-    const status = result.analysis
-      ? `AI visual analysis:\n${result.analysis}`
-      : result.notice ?? "Screenshot captured; no analysis was returned.";
+    const status = [
+      `Captured at: ${result.capturedAt}`,
+      `Desktop size: ${result.size.width}x${result.size.height}`,
+      result.analysis ? `AI visual analysis:\n${result.analysis}` : result.notice ?? "Screenshot captured; no analysis was returned.",
+    ].join("\\n");
     return {
       content: [
         { type: "text", text: status },
