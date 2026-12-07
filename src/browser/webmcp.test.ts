@@ -96,6 +96,8 @@ test("discovers supported page tools without executing them", async () => {
   const result = await discoverWebMcpToolsFromPage(page);
   assert.equal(result.supported, true);
   assert.equal(result.tools.length, 1);
-  assert.equal(result.tools[0].name, "read_status");
-  assert.equal(result.tools[0].origin, "https://example.com");
+  const [tool] = result.tools;
+  if (!tool) throw new Error("Expected one discovered WebMCP tool");
+  assert.equal(tool.name, "read_status");
+  assert.equal(tool.origin, "https://example.com");
 });
