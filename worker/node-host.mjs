@@ -125,7 +125,7 @@ export async function createControlPlaneServer(options = {}) {
   const database = new DatabaseSync(dbPath);
   database.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
   const migrationDirectory = resolve(here, "migrations");
-  const migrations = (await readdir(migrationDirectory)).filter((name) => /^\\d+_.*\\.sql$/.test(name)).sort();
+  const migrations = (await readdir(migrationDirectory)).filter((name) => /^\d+_.*\.sql$/.test(name)).sort();
   for (const migrationName of migrations) database.exec(await readFile(resolve(migrationDirectory, migrationName), "utf8"));
   if (process.platform !== "win32") await chmod(dbPath, 0o600);
 
