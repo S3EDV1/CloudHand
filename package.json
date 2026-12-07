@@ -19,7 +19,6 @@
     "start:http": "node dist/http.js"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "^2.4.0",
     "@prefecthq/fastmcp-ts": "1.9.1",
     "playwright": "^1.56.0",
     "zod": "^4.1.12"
