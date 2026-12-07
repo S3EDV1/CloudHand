@@ -35,6 +35,7 @@ The server applies all numbered SQL migrations on startup, enables SQLite foreig
 
 ## Implemented controls
 
+- `GET /healthz` provides an explicit JSON health check; unknown paths return 404. The portable Node host serves only the dashboard's allowlisted HTML, JS, and CSS files at `/`, `/app.js`, and `/styles.css`.
 - GitHub App OAuth uses PKCE S256, random single-use state, a short-lived OAuth transaction, and a browser-binding cookie.
 - Session cookies are HttpOnly, Secure, SameSite=Lax; session tokens are stored as SHA-256 hashes.
 - GitHub access and refresh tokens are encrypted at rest with AES-256-GCM.
