@@ -33,7 +33,7 @@ async function waitForWindow(title: string): Promise<{ id: string; geometry: str
 function startDialog(title: string) {
   const child = spawn(
     "xmessage",
-    ["-title", title, "-buttons", "Continue:0", "-default", "0", "-geometry", "500x200+10+10", "MouseClick desktop integration test"],
+    ["-title", title, "-buttons", "Continue:0", "-default", "Continue", "-geometry", "500x200+10+10", "MouseClick desktop integration test"],
     { stdio: "ignore" },
   );
   const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
@@ -79,7 +79,7 @@ test("desktop pointer click activates a real X11 dialog", { skip: !hasDisplay },
     assert.ok(typeof width === "number" && typeof height === "number");
 
     await execFile("xdotool", ["windowfocus", "--sync", window.id]);
-    await moveMouse(x + Math.floor(width / 2), y + height - 25);
+    await moveMouse(x + Math.floor(width / 2), y + height - 10);
     await clickMouse(1);
     assert.equal(await waitForExit(dialog.exited), 0);
   } finally {
