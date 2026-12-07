@@ -135,6 +135,32 @@ test("registry reuses one runtime for the same workspace", async () => {
   assert.equal(registry.activeCount, 0);
 });
 
+test("separate workspace runtimes use distinct stable X11 displays", async () => {
+  let nextDisplay = 700;
+  const usedDisplays: string[] = [];
+  const registry = new WorkspaceRuntimeRegistry({
+    createRuntime: (identity) => new WorkspaceRuntime({
+      ...identity,
+      display: () => `:${nextDisplay++}`,
+      desktop: {
+        runCommand: async (_command, _args, display) => {
+          usedDisplays.push(display);
+          return { stdout: "1024 768\\n", stderr: "" };
+        },
+      },
+    }),
+  });
+
+  const first = registry.getOrCreate({ workspaceId: "workspace-display-a" });
+  const second = registry.getOrCreate({ workspaceId: "workspace-display-b" });
+  await first.desktop.getDesktopSize();
+  await second.desktop.getDesktopSize();
+  await first.desktop.getDesktopSize();
+
+  assert.deepEqual(usedDisplays, [":700", ":701", ":700"]);
+  await registry.closeAll();
+});
+
 test("registry fails closed at its active runtime limit", async () => {
   const registry = new WorkspaceRuntimeRegistry({
     maxActiveRuntimes: 1,
