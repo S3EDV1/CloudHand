@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <meta name="description" content="MouseClick dashboard for managing cloud workspaces and connected GitHub accounts.">
+  <title>MouseClick | Dashboard</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#" aria-label="MouseClick home">
+        <span class="brand-mark"><span></span></span>
+        <span class="brand-copy"><strong>MouseClick</strong><small>AI workspace control</small></span>
+      </a>
+
+      <div class="sidebar-label" data-i18n="workspace">WORKSPACE</div>
+      <nav class="main-nav" aria-label="Main navigation">
+        <button class="nav-item active" data-view="overview" type="button">
+          <span class="nav-icon icon-grid" aria-hidden="true"></span><span data-i18n="overview">Overview</span>
+        </button>
+        <button class="nav-item" data-view="workspaces" type="button">
+          <span class="nav-icon icon-monitor" aria-hidden="true"></span><span data-i18n="workspaces">Workspaces</span>
+          <span class="nav-count" id="nav-workspace-count">3</span>
+        </button>
+        <button class="nav-item" data-view="accounts" type="button">
+          <span class="nav-icon icon-github" aria-hidden="true"></span><span data-i18n="githubAccounts">GitHub accounts</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-label secondary-label" data-i18n="manage">MANAGE</div>
+      <nav class="main-nav" aria-label="Management navigation">
+        <button class="nav-item" data-view="activity" type="button">
+          <span class="nav-icon icon-activity" aria-hidden="true"></span><span data-i18n="activity">Activity</span>
+          <span class="soon-label" data-i18n="soon">Soon</span>
+        </button>
+        <button class="nav-item" data-view="settings" type="button">
+          <span class="nav-icon icon-settings" aria-hidden="true"></span><span data-i18n="settings">Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-spacer"></div>
+      <div class="help-card">
+        <span class="help-spark">✦</span>
+        <strong data-i18n="needHelp">Need a hand?</strong>
+        <p data-i18n="helpText">Learn how to connect your AI workspace.</p>
+        <a href="https://github.com/S3EDV1/MouseClick" target="_blank" rel="noreferrer" data-i18n="viewDocs">View project docs <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="sidebar-footer">
+        <span class="avatar avatar-small">M</span>
+        <span class="footer-user"><strong data-i18n="personalWorkspace">Personal workspace</strong><small id="footer-account-label">Demo account</small></span>
+        <span class="footer-dots" aria-hidden="true">•••</span>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobile-menu" type="button" aria-label="Open navigation"><span></span><span></span><span></span></button>
+        <div class="breadcrumbs"><span data-i18n="workspace">WORKSPACE</span><span class="crumb-separator">/</span><strong id="breadcrumb-current" data-i18n="overview">Overview</strong></div>
+        <div class="topbar-actions">
+          <label class="language-picker">
+            <span class="sr-only" data-i18n="language">Language</span>
+            <span class="globe-icon" aria-hidden="true">◎</span>
+            <select id="language-select" aria-label="Language">
+              <option value="ar">العربية</option>
+              <option value="en">English</option>
+              <option value="zh">中文</option>
+              <option value="nl">Nederlands</option>
+              <option value="ja">日本語</option>
+            </select>
+          </label>
+          <span class="topbar-divider"></span>
+          <button class="icon-button" id="theme-toggle" type="button" aria-label="Toggle theme" title="Toggle theme"><span class="theme-icon">◐</span></button>
+          <button class="profile-button" type="button" aria-label="User profile"><span class="avatar">M</span><span class="profile-chevron">⌄</span></button>
+        </div>
+      </header>
+
+      <div class="page-content">
+        <section class="page-heading">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-dot"></span><span data-i18n="cloudControlCenter">CLOUD CONTROL CENTER</span></div>
+            <h1 id="page-title" data-i18n="welcomeTitle">Your workspace, under control.</h1>
+            <p id="page-subtitle" data-i18n="welcomeSubtitle">Manage your GitHub accounts and cloud workspaces from one place.</p>
+          </div>
+          <div class="heading-actions">
+            <button class="button button-secondary" id="connect-account" type="button"><span class="button-plus">＋</span><span data-i18n="connectGithub">Connect GitHub</span></button>
+            <button class="button button-primary" id="create-workspace" type="button"><span class="button-plus">＋</span><span data-i18n="newWorkspace">New workspace</span></button>
+          </div>
+        </section>
+
+        <div class="preview-notice" id="preview-notice" role="status">
+          <span class="notice-icon">◈</span>
+          <span><strong data-i18n="previewMode">Preview mode</strong><span class="notice-copy" data-i18n="previewCopy">You're viewing sample data. Connect the backend to manage live GitHub resources.</span></span>
+          <button class="notice-dismiss" id="dismiss-notice" type="button" aria-label="Dismiss">×</button>
+        </div>
+
+        <section class="stats-grid" aria-label="Workspace statistics">
+          <article class="stat-card">
+            <div class="stat-top"><span class="stat-label" data-i18n="connectedAccounts">Connected accounts</span><span class="stat-icon stat-icon-purple">⌘</span></div>
+            <div class="stat-value" id="stat-accounts">2</div>
+            <div class="stat-foot"><span class="stat-dot dot-green"></span><span data-i18n="githubIdentities">GitHub identities linked</span></div>
+          </article>
+          <article class="stat-card">
+            <div class="stat-top"><span class="stat-label" data-i18n="totalWorkspaces">Total workspaces</span><span class="stat-icon stat-icon-blue">▣</span></div>
+            <div class="stat-value" id="stat-workspaces">3</div>
+            <div class="stat-foot"><span class="stat-foot-muted" data-i18n="acrossAccounts">Across your accounts</span></div>
+          </article>
+          <article class="stat-card">
+            <div class="stat-top"><span class="stat-label" data-i18n="runningNow">Running now</span><span class="stat-icon stat-icon-green">▶</span></div>
+            <div class="stat-value" id="stat-running">1</div>
+            <div class="stat-foot"><span class="stat-dot dot-green"></span><span data-i18n="readyToUse">Ready to use</span></div>
+          </article>
+          <article class="stat-card">
+            <div class="stat-top"><span class="stat-label" data-i18n="stopped">Stopped</span><span class="stat-icon stat-icon-orange">Ⅱ</span></div>
+            <div class="stat-value" id="stat-stopped">2</div>
+            <div class="stat-foot"><span class="stat-foot-muted" data-i18n="notUsingCompute">Not using compute right now</span></div>
+          </article>
+        </section>
+
+        <section class="content-grid">
+          <div class="panel workspaces-panel" id="workspaces-panel">
+            <div class="panel-heading">
+              <div><h2 data-i18n="yourWorkspaces">Your workspaces</h2><p data-i18n="workspacesDescription">Manage your cloud development environments.</p></div>
+              <button class="text-button" id="view-all-workspaces" type="button"><span data-i18n="viewAll">View all</span><span aria-hidden="true">↗</span></button>
+            </div>
+            <div class="table-wrap">
+              <table class="workspace-table">
+                <thead><tr>
+                  <th data-i18n="workspaceName">WORKSPACE</th>
+                  <th data-i18n="repository">REPOSITORY</th>
+                  <th data-i18n="status">STATUS</th>
+                  <th data-i18n="lastActive">LAST ACTIVE</th>
+                  <th><span class="sr-only" data-i18n="actions">Actions</span></th>
+                </tr></thead>
+                <tbody id="workspace-rows"></tbody>
+              </table>
+              <div class="empty-state hidden" id="empty-workspaces"><span class="empty-icon">▣</span><strong data-i18n="noWorkspaces">No workspaces yet</strong><p data-i18n="createFirstWorkspace">Create your first Codespace to get started.</p><button class="button button-primary" id="empty-create" type="button" data-i18n="createWorkspace">Create workspace</button></div>
+            </div>
+          </div>
+
+          <aside class="right-column">
+            <section class="panel accounts-panel" id="accounts-panel">
+              <div class="panel-heading">
+                <div><h2 data-i18n="githubAccounts">GitHub accounts</h2><p data-i18n="accountsDescription">Choose which identity to use.</p></div>
+                <button class="icon-button small-icon-button" id="add-account-icon" type="button" aria-label="Add account">＋</button>
+              </div>
+              <div class="account-list" id="account-list"></div>
+              <button class="add-account-link" id="add-account-link" type="button"><span>＋</span><span data-i18n="addAnotherAccount">Add another account</span></button>
+            </section>
+
+            <section class="tip-card">
+              <div class="tip-top"><span class="tip-icon">✦</span><span class="tip-label" data-i18n="quickTip">QUICK TIP</span></div>
+              <h3 data-i18n="saveCompute">Save your compute time.</h3>
+              <p data-i18n="saveComputeText">Stop workspaces when you're done. GitHub Codespaces usage depends on your account's included quota.</p>
+              <a href="https://docs.github.com/en/billing/concepts/product-billing/github-codespaces" target="_blank" rel="noreferrer" data-i18n="learnMore">Learn about Codespaces billing ↗</a>
+            </section>
+          </aside>
+        </section>
+
+        <section class="panel lower-panel" id="quick-actions">
+          <div class="panel-heading"><div><h2 data-i18n="gettingStarted">Getting started</h2><p data-i18n="gettingStartedText">A few steps to get your cloud workspace ready.</p></div></div>
+          <div class="steps-grid">
+            <article class="step-item"><span class="step-number">01</span><div><strong data-i18n="stepConnectTitle">Connect GitHub</strong><p data-i18n="stepConnectText">Link the account that owns your repositories.</p></div><span class="step-check" id="step-account">✓</span></article>
+            <article class="step-item"><span class="step-number">02</span><div><strong data-i18n="stepCreateTitle">Create a workspace</strong><p data-i18n="stepCreateText">Choose a repository and create a Codespace.</p></div><span class="step-check" id="step-workspace">✓</span></article>
+            <article class="step-item"><span class="step-number">03</span><div><strong data-i18n="stepConnectAiTitle">Connect your AI</strong><p data-i18n="stepConnectAiText">Use MouseClick with an MCP-compatible AI client.</p></div><a class="step-link" href="https://github.com/S3EDV1/MouseClick" target="_blank" rel="noreferrer" aria-label="Read setup guide">↗</a></article>
+          </div>
+        </section>
+
+        <footer class="page-footer"><span>MouseClick <span id="app-version">v0.1.0 preview</span></span><span data-i18n="footerNote">Your AI's cloud computer. You stay in control.</span></footer>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-backdrop hidden" id="create-modal" role="presentation">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header"><div><span class="modal-eyebrow" data-i18n="newEnvironment">NEW ENVIRONMENT</span><h2 id="modal-title" data-i18n="createWorkspace">Create workspace</h2></div><button class="icon-button modal-close" id="close-modal" type="button" aria-label="Close">×</button></div>
+      <p class="modal-description" data-i18n="modalDescription">Choose a GitHub account and repository for your new Codespace.</p>
+      <form id="create-form">
+        <label class="field-label" for="account-select" data-i18n="githubAccount">GitHub account</label>
+        <select class="field-control" id="account-select" required></select>
+        <label class="field-label" for="repository-select" data-i18n="repository">Repository</label>
+        <select class="field-control" id="repository-select" required><option value="" data-i18n="selectRepository">Select a repository</option></select>
+        <label class="field-label" for="branch-input" data-i18n="branch">Branch</label>
+        <input class="field-control" id="branch-input" value="main" maxlength="255" required>
+        <label class="field-label" for="display-name" data-i18n="displayName">Workspace name (optional)</label>
+        <input class="field-control" id="display-name" maxlength="64" placeholder="my-project">
+        <label class="field-label" for="idle-timeout" data-i18n="idleTimeout">Idle timeout</label>
+        <select class="field-control" id="idle-timeout"><option value="30">30 minutes</option><option value="60">60 minutes</option><option value="120">120 minutes</option></select>
+        <div class="modal-note"><span>ⓘ</span><span data-i18n="billingNote">Codespaces usage is charged to the GitHub account that creates it, within its included quota.</span></div>
+        <div class="modal-actions"><button class="button button-secondary" id="cancel-create" type="button" data-i18n="cancel">Cancel</button><button class="button button-primary" id="submit-create" type="submit" data-i18n="createCodespace">Create Codespace</button></div>
+      </form>
+    </section>
+  </div>
+
+  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
