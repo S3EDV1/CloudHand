@@ -295,6 +295,15 @@ test("portable Node host lets a user revoke one of their other sessions without 
     assert.equal(typeof currentSession?.sessionId, "string");
     assert.equal(typeof targetSession?.sessionId, "string");
     assert.notEqual(currentSession.sessionId, targetSession.sessionId);
+    assert.equal("token_hash" in currentSession, false);
+    assert.equal("token_hash" in targetSession, false);
+
+    const wrongOrigin = await fetch(`${baseUrl}/api/sessions/${targetSession.sessionId}`, {
+      method: "DELETE",
+      headers: { ...ownerHeaders, Origin: "https://attacker.example" },
+    });
+    assert.equal(wrongOrigin.status, 403);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM sessions WHERE token_hash = ?").get(targetHash).count, 1);
 
     const revoked = await fetch(`${baseUrl}/api/sessions/${targetSession.sessionId}`, {
       method: "DELETE",
@@ -326,6 +335,26 @@ test("portable Node host lets a user revoke one of their other sessions without 
   } finally {
     database?.close();
     await app.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+
+test("portable Node host safely reapplies the session identifier migration on restart", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "mouseclick-session-migration-restart-"));
+  const options = testOptions(directory);
+  let first;
+  let second;
+  try {
+    first = await createControlPlaneServer(options);
+    await first.close();
+    first = undefined;
+    second = await createControlPlaneServer(options);
+    await second.close();
+    second = undefined;
+  } finally {
+    if (first) await first.close();
+    if (second) await second.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
