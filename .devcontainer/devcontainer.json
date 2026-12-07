@@ -1,5 +1,5 @@
 {
-  "name": "CloudHand",
+  "name": "MouseClick",
   "build": {
     "dockerfile": "Dockerfile",
     "context": "."
@@ -9,7 +9,7 @@
   ],
   "portsAttributes": {
     "6080": {
-      "label": "CloudHand remote desktop (planned)",
+      "label": "MouseClick remote desktop (planned)",
       "onAutoForward": "notify",
       "visibility": "private"
     }
