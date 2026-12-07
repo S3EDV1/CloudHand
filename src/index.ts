@@ -21,14 +21,14 @@ import {
 } from "./desktop/session.js";
 
 const server = new McpServer({
-  name: "cloudhand",
+  name: "mouseclick",
   version: "0.1.0",
 });
 
 server.registerTool(
   "browser_open",
   {
-    description: "Open an HTTP or HTTPS website in CloudHand's isolated cloud browser.",
+    description: "Open an HTTP or HTTPS website in MouseClick's isolated cloud browser.",
     inputSchema: z.object({ url: z.string().url() }),
   },
   async ({ url }) => ({
@@ -119,7 +119,7 @@ server.registerTool(
 server.registerTool(
   "desktop_get_size",
   {
-    description: "Get the width and height of CloudHand's virtual Linux desktop.",
+    description: "Get the width and height of MouseClick's virtual Linux desktop.",
     inputSchema: z.object({}),
   },
   async () => {

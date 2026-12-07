@@ -1,7 +1,9 @@
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { withOperationLock } from "../shared/operation-lock.js";
 import { validateBrowserUrl } from "../security/url-policy.js";
 
 let browser: Browser | undefined;
+let context: BrowserContext | undefined;
 let page: Page | undefined;
 
 async function getPage(): Promise<Page> {
@@ -10,11 +12,13 @@ async function getPage(): Promise<Page> {
       headless: process.env.CLOUDHAND_HEADLESS !== "false",
       args: ["--no-sandbox", "--disable-dev-shm-usage"],
     });
+    context = undefined;
     page = undefined;
   }
 
-  if (!page || page.isClosed()) {
-    const context = await browser.newContext({
+  if (!context) {
+    const activeBrowser = browser;
+    context = await activeBrowser.newContext({
       viewport: { width: 1365, height: 900 },
       acceptDownloads: false,
     });
@@ -27,6 +31,9 @@ async function getPage(): Promise<Page> {
       }
       await route.continue();
     });
+  }
+
+  if (!page || page.isClosed()) {
     page = await context.newPage();
     page.setDefaultTimeout(10_000);
   }
@@ -36,41 +43,58 @@ async function getPage(): Promise<Page> {
 
 export async function openPage(input: string): Promise<string> {
   const url = validateBrowserUrl(input);
-  const currentPage = await getPage();
-  await currentPage.goto(url.toString(), { waitUntil: "domcontentloaded", timeout: 30_000 });
-  return currentPage.url();
+  return withOperationLock(async () => {
+    const currentPage = await getPage();
+    await currentPage.goto(url.toString(), { waitUntil: "domcontentloaded", timeout: 30_000 });
+    return currentPage.url();
+  });
 }
 
 export async function clickElement(selector: string): Promise<string> {
-  const currentPage = await getPage();
-  await currentPage.locator(selector).first().click();
-  return `Clicked element matching selector: ${selector}`;
+  return withOperationLock(async () => {
+    const currentPage = await getPage();
+    await currentPage.locator(selector).first().click();
+    return `Clicked element matching selector: ${selector}`;
+  });
 }
 
 export async function typeText(selector: string, text: string): Promise<string> {
-  const currentPage = await getPage();
-  await currentPage.locator(selector).first().fill(text);
-  return `Filled element matching selector: ${selector}`;
+  return withOperationLock(async () => {
+    const currentPage = await getPage();
+    await currentPage.locator(selector).first().fill(text);
+    return `Filled element matching selector: ${selector}`;
+  });
 }
 
 export async function pressKey(key: string): Promise<string> {
-  const currentPage = await getPage();
-  await currentPage.keyboard.press(key);
-  return `Pressed key: ${key}`;
+  return withOperationLock(async () => {
+    const currentPage = await getPage();
+    await currentPage.keyboard.press(key);
+    return `Pressed key: ${key}`;
+  });
 }
 
 export async function readPageState(): Promise<{ url: string; title: string }> {
-  const currentPage = await getPage();
-  return { url: currentPage.url(), title: await currentPage.title() };
+  return withOperationLock(async () => {
+    const currentPage = await getPage();
+    return { url: currentPage.url(), title: await currentPage.title() };
+  });
 }
 
 export async function captureScreenshot(): Promise<Buffer> {
-  const currentPage = await getPage();
-  return currentPage.screenshot({ type: "png", fullPage: false });
+  return withOperationLock(async () => {
+    const currentPage = await getPage();
+    return currentPage.screenshot({ type: "png", fullPage: false });
+  });
 }
 
 export async function closeBrowser(): Promise<void> {
-  if (browser?.isConnected()) await browser.close();
-  browser = undefined;
-  page = undefined;
+  return withOperationLock(async () => {
+    const activeBrowser = browser;
+    browser = undefined;
+    context = undefined;
+    page = undefined;
+
+    if (activeBrowser?.isConnected()) await activeBrowser.close();
+  });
 }

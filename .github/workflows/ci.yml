@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
-  pull_request:
     branches: [main]
+  pull_request:
+    branches: ["**"]
 
 permissions:
   contents: read
@@ -22,14 +22,14 @@ jobs:
       - name: Install desktop test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends scrot xdotool xvfb
+          sudo apt-get install -y --no-install-recommends scrot x11-utils xdotool xvfb
       - name: Install Node dependencies
         run: npm install
       - name: Type check
         run: npm run typecheck
-      - name: Run unit and desktop tests
+      - name: Run unit and desktop integration tests
         run: xvfb-run -a npm test
       - name: Build
         run: npm run build
       - name: Build Codespaces container image
-        run: docker build -f .devcontainer/Dockerfile -t cloudhand-devcontainer .devcontainer
+        run: docker build -f .devcontainer/Dockerfile -t mouseclick-devcontainer .devcontainer

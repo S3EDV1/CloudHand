@@ -49,6 +49,17 @@ Navigation can be simplified for the first release, but the underlying destinati
 - Provide revoke/rotate controls and setup instructions for supported clients.
 - Do not promise native connectivity from clients or plans that do not support custom remote MCP connections.
 
+### Live desktop and visual activity
+
+- Provide a live viewer for the currently selected, authorized cloud workspace.
+- Show clear connecting, live, paused, disconnected, expired, and error states.
+- Keep visible controls for pause/resume and disconnect; never make viewing silently persistent.
+- Show an observation indicator when the agent is capturing or analyzing the desktop.
+- Provide an activity/evidence timeline with before-and-after screenshots, timestamps, action summaries, and verification status.
+- Opening a screenshot must show the actual captured image, not a placeholder or generated illustration.
+- Make it clear whether an image was captured, analyzed by a vision model, or merely returned by the desktop API. These are different states.
+- If the connected MCP host cannot display image content, the dashboard remains the place to inspect the evidence.
+
 ## Screen requirements
 
 ### Overview

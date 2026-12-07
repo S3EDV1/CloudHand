@@ -34,7 +34,7 @@ The MCP server currently provides:
 | `desktop_press_key` | Press a key or shortcut |
 | `desktop_screenshot` | Capture the full virtual desktop |
 
-The browser is launched headless by default. Set `CLOUDHAND_HEADLESS=false` only when a graphical display is available.
+The browser is launched headless by default. Set `CLOUDHAND_HEADLESS=false` only when a graphical display is available. The `CLOUDHAND_*` environment variable prefix is retained temporarily for compatibility with existing Codespaces.
 
 ## Run in GitHub Codespaces
 
@@ -59,7 +59,7 @@ The Dev Container includes an experimental XFCE + Xvfb + x11vnc + noVNC setup. I
 1. Start the virtual desktop in a terminal:
    ```bash
    export CLOUDHAND_VNC_PASSWORD='use-a-long-random-password'
-   cloudhand-start-desktop
+   mouseclick-start-desktop
    ```
 2. Open the forwarded **6080** port in the Codespaces Ports tab. Keep its visibility **Private** and enter the VNC password.
 3. In a second terminal, start MouseClick with a visible browser:

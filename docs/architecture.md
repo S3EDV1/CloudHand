@@ -1,8 +1,8 @@
-# CloudHand architecture
+# MouseClick architecture
 
 ## Product boundary
 
-CloudHand controls a cloud-hosted Linux environment. It must never silently attach to, inspect, or control the user's personal computer.
+MouseClick controls a cloud-hosted Linux environment. It must never silently attach to, inspect, or control the user's personal computer.
 
 ## Target architecture
 
@@ -11,7 +11,7 @@ AI assistant / MCP host
         |
         | MCP stdio (initial) / authenticated remote transport (later)
         v
-CloudHand MCP server
+MouseClick MCP server
         |
         +-- Browser engine: Playwright + Chromium
         |
@@ -35,13 +35,12 @@ CloudHand MCP server
 - Basic HTTP(S)-only URL validation and blocking of common private/local IPv4 destinations.
 - Type checking, unit tests, and GitHub Actions CI.
 
-### Phase 1 — Visible browser session
+### Phase 1 — Visible browser session (experimental prototype implemented)
 
-- Add a Codespaces-compatible graphical display.
-- Run Chromium in headed mode on the virtual display.
-- Expose a human-only noVNC viewer through a private forwarded port.
-- Keep the VNC service bound to loopback and require a non-empty password.
-- Verify that browser automation and the human viewer control the same browser window.
+- Implemented in the experimental Dev Container: XFCE + Xvfb + x11vnc + noVNC.
+- The VNC server binds to loopback and requires a password; the forwarded 6080 port is configured as private.
+- The browser can run headed on the virtual display with `CLOUDHAND_HEADLESS=false`.
+- This is a development preview, not a production desktop gateway. Authentication, per-user isolation, and remote viewer lifecycle management remain unimplemented.
 
 ### Phase 2 — Desktop control (initial tools implemented)
 
@@ -63,6 +62,30 @@ CloudHand MCP server
 - Add integration tests against a local fixture site.
 - Document supported MCP hosts and transport modes.
 - Perform dependency and container security reviews.
+
+## Visual observation and evidence (required product capability)
+
+MouseClick must provide both live human viewing and screenshot-based visual understanding. MouseClick observes only the cloud workspace it created for the signed-in user; it must never capture the user's personal device.
+
+### Observation paths
+
+- **Human live view:** the dashboard can display the selected workspace desktop as a live, authenticated stream. The viewer is bound to one user, one workspace, and one short-lived session; it has explicit connect/disconnect controls.
+- **Agent visual input:** the agent can request a fresh desktop frame at any point and receive image bytes plus capture metadata. It can inspect the frame with a vision-capable model when such a model is configured and available.
+- **Evidence capture:** before/after screenshots can be attached to an action or task record, with timestamp, workspace ID, action summary, and outcome. The agent must not claim an action succeeded solely because a tool call returned successfully; it should inspect the resulting state when visual verification is relevant.
+- **User-visible results:** the dashboard should provide a task activity timeline with the actual captured images, and supported MCP clients should receive image content where the host supports it. Do not claim every MCP host can render images.
+
+### Live observation is not continuous model inference
+
+A live desktop stream for the human does not mean sending every video frame to an AI model. To keep latency, bandwidth, and free-tier usage bounded, agent observation should default to on-demand captures and event-triggered sampling (for example after navigation, a click, a dialog, or an error). Any continuous/high-frequency vision mode must be explicit, rate-limited, measurable, and disabled by default unless the user enables it.
+
+### Privacy and safety requirements
+
+- Show a visible observation indicator while the viewer or agent capture is active.
+- Provide immediate pause/stop controls for live viewing and agent observation.
+- Never expose a viewer URL or reusable credential as a long-lived secret; use short-lived, workspace-scoped authorization and revocation.
+- Do not capture or retain screenshots outside the selected cloud workspace.
+- Treat screenshots as potentially sensitive user data: avoid logging image contents, apply access control, and define retention/deletion behavior before public beta.
+- Destructive or externally consequential actions still require policy checks/confirmation; visual observation does not grant extra authority.
 
 ## Important platform constraint
 
