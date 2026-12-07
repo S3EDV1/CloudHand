@@ -180,7 +180,7 @@ test("remote MCP rejects request bodies over the configured limit", { timeout: 5
 });
 
 
-test("Node HTTP adapter forwards an authenticated modern MCP discovery request", { timeout: 5000 }, async () => {
+test("Node HTTP adapter lists real MouseClick tools over authenticated MCP", { timeout: 5000 }, async () => {
   const names = [
     "MOUSECLICK_MCP_PUBLIC_ORIGIN",
     "MOUSECLICK_MCP_TOKEN",
@@ -205,7 +205,7 @@ test("Node HTTP adapter forwards an authenticated modern MCP discovery request",
     const payload = JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
-      method: "server/discover",
+      method: "tools/list",
       params: {
         _meta: {
           "io.modelcontextprotocol/protocolVersion": "2026-07-28",
@@ -227,7 +227,7 @@ test("Node HTTP adapter forwards an authenticated modern MCP discovery request",
           accept: "application/json, text/event-stream",
           "content-type": "application/json",
           "mcp-protocol-version": "2026-07-28",
-          "mcp-method": "server/discover",
+          "mcp-method": "tools/list",
           connection: "close",
         },
       }, (incoming) => {
@@ -240,7 +240,8 @@ test("Node HTTP adapter forwards an authenticated modern MCP discovery request",
       request.end(payload);
     });
     assert.equal(response.statusCode, 200);
-    assert.ok(response.body.length > 0);
+    const payload = JSON.parse(response.body);
+    assert.ok(payload.result.tools.some((tool) => tool.name === "desktop_observe"));
   } finally {
     if (app) await app.close();
     for (const name of names) {
