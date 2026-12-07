@@ -23,6 +23,25 @@ The local stdio entrypoint and private HTTP preview each inject one explicit loc
 
 Until these exist and are tested together, the HTTP preview must remain private and single-workspace. Do not expose it as a public multi-user service.
 
+## Codespace lifecycle control plane
+
+The dashboard already calls account-scoped Worker routes to list, start, and stop Codespaces. The Worker uses the selected linked GitHub account and checks MouseClick session ownership before calling GitHub. The new-workspace form defaults to a 10-minute idle timeout; GitHub itself stops an inactive Codespace after that configured timeout.
+
+The MCP runtime currently runs inside the workspace it controls. It must not be the only place that exposes `codespace_stop` and `codespace_start`: stopping that Codespace terminates its own MCP process and connection, so the same endpoint cannot reliably restart it. Lifecycle management must be exposed by a separate, always-available control-plane MCP endpoint that survives workspace shutdown. That endpoint may request the workspace runtime to stop, but must not depend on that runtime to start it again.
+
+Required lifecycle MCP behavior:
+
+1. Expose `codespace_stop` and `codespace_start` only from the separate control-plane MCP endpoint, not from a Codespace-local server.
+2. Resolve the target from the verified MCP token's user/workspace claims and a server-side workspace record. Do not accept an arbitrary Codespace name, account ID, repository ID, or user ID as authorization.
+3. Verify the workspace belongs to the authenticated MouseClick user and linked GitHub account before every operation.
+4. Stop only the Codespace. Never delete it as part of pause/stop. Report that saved changes are retained but storage continues to count.
+5. Start the same stopped Codespace and report GitHub quota/payment errors without silently creating a replacement Codespace.
+6. Use idempotent handling for already-stopped/already-running states, bounded rate limits, audit events, and explicit status polling for asynchronous transitions.
+7. When a workspace is stopped or deleted, revoke/expire its MCP credentials and close its local browser/desktop runtime only after in-flight operations are safely drained. Starting it again provisions a fresh runtime for the same persistent Codespace.
+8. GitHub App permissions must include repository `Codespaces: write` for creation and `Codespaces lifecycle admin: write` for start/stop. Missing permission must produce a clear, non-retrying error.
+
+This separation is necessary for ChatGPT and other remote MCP clients to pause a Codespace and later resume it even though the workspace-local MCP process is offline.
+
 ## Required isolation invariants
 
 1. Never trust a caller-supplied user or workspace ID. Resolve identity from verified token claims and server-side ownership records.
