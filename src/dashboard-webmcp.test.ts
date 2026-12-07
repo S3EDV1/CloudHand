@@ -11,8 +11,9 @@ type TestTool = {
 
 const source = readFileSync(resolve(process.cwd(), "dashboard/webmcp.js"), "utf8");
 
-function createHarness(supported = true) {
+function createHarness(supported = true, supportsWaitForToolsUntil = false) {
   const registered = new Map<string, TestTool>();
+  const readinessPromises: Promise<unknown>[] = [];
   const warnings: unknown[][] = [];
   const modelContext = supported
     ? {
@@ -22,6 +23,11 @@ function createHarness(supported = true) {
           options.signal?.addEventListener("abort", () => registered.delete(tool.name), { once: true });
           return Promise.resolve();
         },
+        ...(supportsWaitForToolsUntil ? {
+          waitForToolsUntil(promise: Promise<unknown>) {
+            readinessPromises.push(promise);
+          },
+        } : {}),
       }
     : undefined;
   const window = {} as { MouseClickWebMCP: { sync: (snapshot: { mode: string; userId?: string; accounts: unknown[]; workspaces: unknown[]; validateSession?: (expectedUserId: string) => Promise<boolean> }) => void } };
@@ -31,7 +37,7 @@ function createHarness(supported = true) {
     AbortController,
     console: { warn: (...args: unknown[]) => warnings.push(args) },
   });
-  return { sync: window.MouseClickWebMCP.sync, registered, warnings };
+  return { sync: window.MouseClickWebMCP.sync, registered, warnings, readinessPromises };
 }
 
 test("dashboard WebMCP registers read-only tools only for authenticated live data", async () => {
@@ -84,6 +90,21 @@ test("dashboard WebMCP registers read-only tools only for authenticated live dat
   if (!overviewTool) throw new Error("Overview WebMCP tool was not registered");
   const overview = await overviewTool.execute({});
   assert.deepEqual(JSON.parse(JSON.stringify(overview)), { accounts: 2, workspaces: 1, running: 1, stopped: 0 });
+});
+
+test("dashboard signals pending tool registrations when waitForToolsUntil is supported", async () => {
+  const harness = createHarness(true, true);
+  harness.sync({
+    mode: "live",
+    userId: "user-1",
+    validateSession: async () => true,
+    accounts: [],
+    workspaces: [],
+  });
+
+  assert.equal(harness.readinessPromises.length, 1);
+  await Promise.all(harness.readinessPromises);
+  assert.equal(harness.registered.size, 3);
 });
 
 test("dashboard WebMCP unregisters tools when live authentication is lost", () => {
