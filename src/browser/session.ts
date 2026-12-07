@@ -18,6 +18,15 @@ async function getPage(): Promise<Page> {
       viewport: { width: 1365, height: 900 },
       acceptDownloads: false,
     });
+    await context.route("**/*", async (route) => {
+      try {
+        validateBrowserUrl(route.request().url());
+      } catch {
+        await route.abort("blockedbyclient");
+        return;
+      }
+      await route.continue();
+    });
     page = await context.newPage();
     page.setDefaultTimeout(10_000);
   }
