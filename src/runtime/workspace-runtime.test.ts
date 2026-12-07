@@ -63,7 +63,7 @@ test("browser and desktop adapters use one memoized workspace display", async ()
     desktop: {
       runCommand: async (_command, _args, display) => {
         desktopDisplay = display;
-        return { stdout: "1280 720\\n", stderr: "" };
+        return { stdout: "1280 720\n", stderr: "" };
       },
     },
   });
