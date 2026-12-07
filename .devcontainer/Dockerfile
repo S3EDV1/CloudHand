@@ -43,6 +43,6 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY start-desktop.sh /usr/local/bin/mouseclick-start-desktop
-RUN chmod +x /usr/local/bin/cloudhand-start-desktop
+RUN chmod +x /usr/local/bin/mouseclick-start-desktop
 
 USER node
