@@ -77,3 +77,18 @@ The session timer design is documented in [session-timer-and-graceful-stop.md](.
 Expiry must not call GitHub Stop immediately. It first blocks new workspace operations, drains in-flight work, requests a filesystem save without Git commit/push, and waits for a verified acknowledgement from the exact workspace runtime. Only then may the control plane stop the Codespace. If the runtime or save acknowledgement is unavailable, the state becomes `needs_attention`; the environment is not force-stopped and MouseClick must not claim the work was saved.
 
 This flow is still a design gate, not an implemented feature. It depends on the separate authenticated control-plane MCP endpoint and per-user runtime control channel described above. Do not expose timer controls as operational until those components and end-to-end tests exist.
+
+
+## Separate OAuth-protected remote MCP Worker
+
+A separate Worker entrypoint now exists at `worker/src/mcp-worker.ts`. It uses Workers OAuth Provider for OAuth 2.1 authorization and the Agents SDK stateless `createMcpHandler`. OAuth props contain the verified MouseClick `userId`; tool inputs cannot select another user. GitHub account tokens are queried with both `accountId` and the verified `userId`, and Codespaces are read/started through the selected user's GitHub token.
+
+Current remote tools:
+- `mouseclick_github_accounts`
+- `codespaces_list`
+- `codespace_start`
+- `codespace_stop` is a deliberate safe-disabled response and does not call GitHub.
+
+The new Worker requires its own OAuth KV binding, the existing D1 database, the same GitHub app secrets, and explicit URL configuration. It has not been deployed or live-tested. See [remote-mcp-oauth.md](./remote-mcp-oauth.md).
+
+The timer tools remain withheld until the runtime save-and-acknowledgement bridge exists. A timer that merely counts down but cannot safely stop the Codespace would misrepresent the agreed behavior.
