@@ -73,6 +73,7 @@ WebMCP is an experimental Community Group draft, not a W3C Standard, and browser
 | `browser_type` | Fill a field matching a Playwright selector |
 | `browser_press_key` | Press a key in the active page |
 | `browser_get_state` | Read the current URL and page title |
+| `browser_discover_webmcp_tools` | Discover untrusted tools exposed by the active page; does not execute them |
 | `browser_screenshot` | Return a screenshot of the browser viewport |
 | `browser_close` | Close the browser session |
 | `desktop_get_size` | Read virtual desktop dimensions |
