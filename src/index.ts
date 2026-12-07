@@ -1,6 +1,3 @@
-import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
-import { createMouseClickServer } from "./server.js";
+import { server } from "./server.js";
 
-const server = createMouseClickServer();
-const transport = new StdioServerTransport();
-await server.connect(transport);
+await server.run({ transport: "stdio" });
