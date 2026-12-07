@@ -16,8 +16,7 @@ The local stdio entrypoint and private HTTP preview each inject one explicit loc
 ## What is not implemented yet
 
 - Provisioning and lifecycle management for a distinct Codespace/desktop process and X11 display per workspace.
-- A per-user credential issuer that binds credentials to one MouseClick user, their workspace, expiry, and scopes.
-- Production per-user credential issuance/revocation and server-side workspace ownership checks.
+- A production per-user/workspace credential lifecycle that binds each credential to one server-owned workspace, expiry, and scopes. The new remote MCP OAuth source currently binds tokens to a verified MouseClick user, but not yet to a provisioned workspace.
 - Revocation wiring that closes a workspace runtime when the workspace is stopped or deleted.
 - An authenticated live viewer and screenshot evidence history.
 
@@ -31,9 +30,9 @@ The MCP runtime currently runs inside the workspace it controls. It must not be 
 
 Required lifecycle MCP behavior:
 
-1. Expose `codespace_stop` and `codespace_start` only from the separate control-plane MCP endpoint, not from a Codespace-local server.
-2. Resolve the target from the verified MCP token's user/workspace claims and a server-side workspace record. Do not accept an arbitrary Codespace name, account ID, repository ID, or user ID as authorization.
-3. Verify the workspace belongs to the authenticated MouseClick user and linked GitHub account before every operation.
+1. Expose lifecycle tools only from the separate control-plane MCP endpoint, not from a Codespace-local server. `codespace_start` is now implemented in the remote MCP source; `codespace_stop` is intentionally safe-disabled until runtime save acknowledgement is available.
+2. Resolve the MouseClick identity from verified OAuth props. The current start tool additionally checks that the supplied linked GitHub account belongs to that user and that GitHub returns the named Codespace under that account. A server-owned workspace-to-Codespace record is still required before exposing stop or timer tools.
+3. Verify account ownership and Codespace ownership before every operation; do not treat caller-supplied account IDs or Codespace names as authorization.
 4. Stop only the Codespace. Never delete it as part of pause/stop. Report that saved changes are retained but storage continues to count.
 5. Start the same stopped Codespace and report GitHub quota/payment errors without silently creating a replacement Codespace.
 6. Use idempotent handling for already-stopped/already-running states, bounded rate limits, audit events, and explicit status polling for asynchronous transitions.
