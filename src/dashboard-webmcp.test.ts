@@ -60,11 +60,15 @@ test("dashboard WebMCP registers read-only tools only for authenticated live dat
     "mouseclick_list_workspaces",
   ]);
 
-  const accounts = await harness.registered.get("mouseclick_list_github_accounts").execute({});
+  const accountsTool = harness.registered.get("mouseclick_list_github_accounts");
+  assert.ok(accountsTool);
+  const accounts = await accountsTool.execute({});
   assert.deepEqual(JSON.parse(JSON.stringify(accounts)), [{ id: "gh-1", login: "owner", primary: true }, { id: "gh-2", login: "linked", primary: false }]);
   assert.equal(JSON.stringify(accounts).includes("must-not-leak"), false);
 
-  const workspaces = await harness.registered.get("mouseclick_list_workspaces").execute({});
+  const workspacesTool = harness.registered.get("mouseclick_list_workspaces");
+  assert.ok(workspacesTool);
+  const workspaces = await workspacesTool.execute({});
   assert.deepEqual(JSON.parse(JSON.stringify(workspaces)), [{
     id: "ws-1",
     name: "project-space",
@@ -74,7 +78,9 @@ test("dashboard WebMCP registers read-only tools only for authenticated live dat
   }]);
   assert.equal(JSON.stringify(workspaces).includes("must-not-leak"), false);
 
-  const overview = await harness.registered.get("mouseclick_get_overview").execute({});
+  const overviewTool = harness.registered.get("mouseclick_get_overview");
+  assert.ok(overviewTool);
+  const overview = await overviewTool.execute({});
   assert.deepEqual(JSON.parse(JSON.stringify(overview)), { accounts: 2, workspaces: 1, running: 1, stopped: 0 });
 });
 
