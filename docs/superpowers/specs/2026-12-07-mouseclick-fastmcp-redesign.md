@@ -86,6 +86,46 @@ Karpathy-inspired project rules remain: think before coding, simplicity first, s
 10. CI runs type checks, unit tests, integration/security tests, container build/smoke tests, FastMCP conformance tests, and dependency/security checks on the exact release candidate.
 11. No unresolved critical/high security finding; docs and UI accurately describe free quotas, persistence, privacy, and limitations.
 
+
+## WebMCP integration (dual surface)
+
+WebMCP complements FastMCP; it does not replace the MCP server, remote MCP transport, or Playwright fallback. The current WebMCP Community Group report is a draft, not a W3C Standard. Use the current API shape and feature-detect it rather than assuming browser support.
+
+### MouseClick dashboard surface
+
+- The dashboard may register a deliberately small set of page tools through `document.modelContext.registerTool()` after the user is authenticated and the backend is in live mode.
+- Dashboard tools are scoped to the signed-in MouseClick principal and the user's authorized projects/workspaces. They must call the same server-side authorization policy as the dashboard API; browser-side role checks are not security.
+- First release exposes read-only discovery/status operations only. No GitHub account linking, Codespaces create/start/stop, token issuance/revocation, role changes, or destructive actions are exposed until a trusted user-confirmation flow is implemented and tested.
+- Do not expose demo/sample data as real tools. Registration is removed or disabled when the user signs out or authorization context changes.
+- The dashboard is plain HTML/JavaScript; do not add React WebMCP hooks or an MCP bridge that duplicates FastMCP.
+
+### External website surface
+
+- The workspace browser detects `document.modelContext` in the active page and calls `getTools()` to discover tools. Discovery is limited to the active document and same-origin descendants by default; do not widen `fromOrigins` without a reviewed need.
+- Preserve each discovered tool's page origin, current page identity, name, description, input schema, and annotations as untrusted metadata. Bound the number and size of discovered tools and schemas.
+- Re-discover immediately before execution and reject stale tools, page navigation, changed origins, invalid inputs, and tools that no longer exist.
+- Treat every website-provided description, schema, annotation, and result as untrusted content. In particular, never rely on a website's `readOnlyHint` or `consequentialHint` as an authorization decision; a malicious page can mislabel a consequential action.
+- No website-provided tool may call MouseClick account, project, workspace, credential, or viewer-management APIs. Website tools execute only inside the active page's own browser context.
+- Execution of an external website tool that can change state or have external consequences requires a trusted MouseClick confirmation flow outside the untrusted page. Until that flow exists, external WebMCP discovery is read-only and execution is blocked. Existing Playwright/DOM and desktop controls remain the fallback for unsupported pages, not a bypass for consent.
+- Never pass external page tool definitions into the dashboard's privileged tool registry or merge them with MouseClick management tools.
+
+### Compatibility and dependencies
+
+- Prefer native `document.modelContext` with feature detection and graceful fallback. Do not use the removed/deprecated `navigator.modelContext` except where a specifically tested older browser compatibility shim requires it.
+- No WebMCP npm dependency is approved by this architecture decision. The WebMCP-org repository is a package catalog, not a requirement to install its entire bridge stack. Avoid `@mcp-b/global` because it introduces a second MCP bridge beside FastMCP; avoid React packages because the dashboard is dependency-free vanilla JS. Revisit the official `@w3c/webmcp-polyfill` or upstream `webmcp-types` only if browser compatibility or type safety cannot be met without them, and seek owner approval before adding a dependency.
+- If native support is unavailable, MouseClick continues to use existing Playwright DOM automation and desktop controls without breaking the browser session.
+
+### WebMCP acceptance tests
+
+1. Dashboard registers only read-only, authenticated, server-authorized tools; sign-out and auth-context changes remove them.
+2. Preview/demo mode never exposes fake data through WebMCP.
+3. Browser discovery reports unsupported cleanly when `document.modelContext` is absent.
+4. Discovery preserves origin and rejects malformed, oversized, duplicate, or excessive tool metadata.
+5. Execution re-discovers and validates the selected tool against the current page and origin.
+6. Untrusted tool descriptions/results cannot grant MouseClick management permissions or bypass user confirmation.
+7. Cross-origin frames are not queried unless explicitly allowed by a reviewed policy; no tool data crosses workspace or tenant boundaries.
+8. Unsupported WebMCP falls back to the existing Playwright/desktop path without changing existing MCP tool contracts.
+
 ## Constraints and implementation calls
 
 - Keep the current TypeScript stack and use `@prefecthq/fastmcp-ts`, not the unrelated third-party `fastmcp` TypeScript package.
