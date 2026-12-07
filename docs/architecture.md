@@ -101,3 +101,14 @@ GitHub Codespaces is not a permanent VM. It has included monthly compute and sto
 - **One browser session per MCP process:** avoids accidental cross-user session sharing in the prototype. Multi-user hosting is out of scope until authentication and isolation are designed.
 - **stdio first:** simplest local MCP transport inside a Codespace. Remote MCP requires a separate authenticated transport and must not be exposed unauthenticated.
 - **No unrestricted shell tool:** command execution would grant far more authority than the requested mouse/browser feature and expands the attack surface significantly.
+
+## GitHub identity and Codespaces control-plane foundation
+
+The feature branch `mouseclick/phase3-github-auth-codespaces` adds:
+
+- GitHub App authorization URL construction with cryptographic state and PKCE S256 helpers.
+- Server-side authorization-code exchange and authenticated GitHub profile lookup.
+- A Codespaces API client that receives the selected linked account's user access token on every operation and supports list/create/get/start/stop/delete.
+- Mocked tests for request construction, state checks, validation, and provider errors.
+
+This is not yet an end-to-end login or workspace manager. The next layer must provide Cloudflare Worker routes, one-time persisted OAuth transactions, D1 tenant/account/session records, encrypted token storage, repository discovery and permission checks, and authenticated lifecycle APIs. Do not expose the MCP server or claim multi-user support until those pieces and cross-tenant tests exist. Details: [GitHub auth and Codespaces integration](github-auth-codespaces.md).
