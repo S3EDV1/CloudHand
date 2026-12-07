@@ -64,3 +64,8 @@ test("dashboard exposes working activity and session management views in every l
     assert.match(clientScript, new RegExp("\\b" + locale + ": \\{"));
   }
 });
+
+test("dashboard applies management translations when the user changes language", () => {
+  assert.match(clientScript, /managementTranslations\[language\]\?\.\[key\]/);
+  assert.match(clientScript, /if \(key && \(translations\[language\]\?\.\[key\] \|\| managementTranslations\[language\]\?\.\[key\]\)\)/);
+});
