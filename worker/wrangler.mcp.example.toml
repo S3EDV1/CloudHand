@@ -4,9 +4,9 @@ compatibility_date = "2026-12-07"
 compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 
 [vars]
-APP_BASE_URL = "https://REPLACE_WITH_MOUSECLICK_DASHBOARD_DOMAIN"
-MCP_ISSUER_URL = "https://REPLACE_WITH_MOUSECLICK_MCP_DOMAIN"
-MCP_RESOURCE_URL = "https://REPLACE_WITH_MOUSECLICK_MCP_DOMAIN/mcp"
+APP_BASE_URL = "https://REPLACE_WITH_MOUSECLICK_DOMAIN"
+MCP_ISSUER_URL = "https://REPLACE_WITH_MOUSECLICK_DOMAIN"
+MCP_RESOURCE_URL = "https://REPLACE_WITH_MOUSECLICK_DOMAIN/mcp"
 
 [[d1_databases]]
 binding = "DB"
@@ -17,3 +17,19 @@ migrations_dir = "migrations"
 [[kv_namespaces]]
 binding = "OAUTH_KV"
 id = "REPLACE_WITH_NEW_KV_NAMESPACE_ID"
+
+[[routes]]
+pattern = "REPLACE_WITH_MOUSECLICK_DOMAIN/mcp*"
+zone_name = "REPLACE_WITH_CLOUDFLARE_ZONE_NAME"
+
+[[routes]]
+pattern = "REPLACE_WITH_MOUSECLICK_DOMAIN/authorize*"
+zone_name = "REPLACE_WITH_CLOUDFLARE_ZONE_NAME"
+
+[[routes]]
+pattern = "REPLACE_WITH_MOUSECLICK_DOMAIN/oauth/*"
+zone_name = "REPLACE_WITH_CLOUDFLARE_ZONE_NAME"
+
+[[routes]]
+pattern = "REPLACE_WITH_MOUSECLICK_DOMAIN/.well-known/*"
+zone_name = "REPLACE_WITH_CLOUDFLARE_ZONE_NAME"
