@@ -444,7 +444,7 @@ async function unlinkGitHubAccount(request: Request, env: Env, accountId: string
   const token = await decryptSecret(account.access_token_ciphertext, env.TOKEN_ENCRYPTION_KEY);
   const credentials = btoa(env.GITHUB_CLIENT_ID + ":" + env.GITHUB_CLIENT_SECRET);
   const revoke = await fetch(
-    "https://api.github.com/applications/" + encodeURIComponent(env.GITHUB_CLIENT_ID) + "/token",
+    "https://api.github.com/applications/" + encodeURIComponent(env.GITHUB_CLIENT_ID) + "/grant",
     {
       method: "DELETE",
       headers: {
