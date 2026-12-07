@@ -211,16 +211,60 @@ export async function createNodeMcpHttpServer() {
     throw new Error("MOUSECLICK_MCP_PUBLIC_ORIGIN must be a clean HTTPS origin (localhost is allowed for development).");
   }
 
-  const token = requiredEnv("MOUSECLICK_MCP_TOKEN");
-  const expiresAt = Number(requiredEnv("MOUSECLICK_MCP_TOKEN_EXPIRES_AT"));
+  const authOrigin = requiredEnv("MOUSECLICK_MCP_AUTH_URL");
+  const parsedAuthOrigin = new URL(authOrigin);
+  if ((parsedAuthOrigin.protocol !== "https:" && parsedAuthOrigin.hostname !== "localhost") ||
+      parsedAuthOrigin.pathname !== "/" || parsedAuthOrigin.username || parsedAuthOrigin.password ||
+      parsedAuthOrigin.search || parsedAuthOrigin.hash) {
+    throw new Error("MOUSECLICK_MCP_AUTH_URL must be a clean HTTPS origin (localhost is allowed for development).");
+  }
+  const codespaceName = requiredEnv("CODESPACE_NAME");
+  const repository = requiredEnv("GITHUB_REPOSITORY");
+  const codespacesToken = requiredEnv("GITHUB_TOKEN");
+  if (!/^[A-Za-z0-9-]{1,64}$/.test(codespaceName) ||
+      !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository) ||
+      codespacesToken.length < 20 || codespacesToken.length > 8192) {
+    throw new Error("Codespaces identity environment is invalid.");
+  }
+  const authorizeUrl = new URL("/api/mcp/authorize", parsedAuthOrigin);
+  const verifyToken = async (token: string) => {
+    let response: Response;
+    try {
+      response = await fetch(authorizeUrl, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          "X-MouseClick-Codespaces-Token": codespacesToken,
+        },
+        body: JSON.stringify({ codespaceName, repository }),
+        cache: "no-store",
+      });
+    } catch {
+      throw new OAuthError(OAuthErrorCode.InvalidToken, "MouseClick authorization service is unavailable.");
+    }
+    const payload = await response.json().catch(() => null) as {
+      userId?: unknown; accountId?: unknown; scopes?: unknown; expiresAt?: unknown;
+    } | null;
+    if (!response.ok || !payload || typeof payload.userId !== "string" ||
+        typeof payload.accountId !== "string" || !Array.isArray(payload.scopes) ||
+        !payload.scopes.every((scope) => typeof scope === "string") ||
+        !Number.isSafeInteger(payload.expiresAt)) {
+      throw new OAuthError(OAuthErrorCode.InvalidToken, "Invalid or revoked MouseClick MCP token.");
+    }
+    return {
+      clientId: `${payload.userId}:${payload.accountId}`,
+      scopes: payload.scopes as string[],
+      expiresAt: payload.expiresAt as number,
+    };
+  };
   const allowedOrigins = (process.env.MOUSECLICK_MCP_ALLOWED_ORIGINS ?? "")
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean);
   const maxBodyBytes = DEFAULT_MAX_BODY_BYTES;
   const handler = await createAuthenticatedMcpHandler({
-    token,
-    expiresAt,
+    verifyToken,
     allowedHost: parsedOrigin.host,
     allowedOrigins,
     maxBodyBytes,
