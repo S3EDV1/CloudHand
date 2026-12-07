@@ -179,3 +179,39 @@ test("portable Node host exposes tenant-scoped session and activity controls", a
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test("portable Node host rate-limits unauthenticated OAuth routes by the socket peer, not client-supplied IP headers", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "mouseclick-oauth-rate-limit-"));
+  const app = await createControlPlaneServer(testOptions(directory));
+  try {
+    await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+    const address = app.server.address();
+    assert.ok(address && typeof address === "object");
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    const starts = [];
+    for (let index = 1; index <= 31; index += 1) {
+      const response = await fetch(`${baseUrl}/auth/github/start`, {
+        redirect: "manual",
+        headers: { "CF-Connecting-IP": `198.51.100.${index}` },
+      });
+      starts.push(response.status);
+    }
+    assert.equal(starts.slice(0, 30).every((status) => status === 302), true);
+    assert.equal(starts[30], 429);
+
+    const callbacks = [];
+    for (let index = 1; index <= 61; index += 1) {
+      const response = await fetch(`${baseUrl}/auth/github/callback?code=invalid&state=invalid`, {
+        headers: { "CF-Connecting-IP": `203.0.113.${index}` },
+      });
+      callbacks.push(response.status);
+    }
+    assert.equal(callbacks.slice(0, 60).every((status) => status !== 429), true);
+    assert.equal(callbacks[60], 429);
+  } finally {
+    await app.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
