@@ -1,5 +1,6 @@
 name = "mouseclick-mcp"
 main = "src/mcp-worker.ts"
+workers_dev = false
 compatibility_date = "2026-12-07"
 compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 
