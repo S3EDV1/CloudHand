@@ -126,7 +126,7 @@ test("portable Node host exposes tenant-scoped session and activity controls", a
     assert.equal(sessions.sessions.some((session) => "token_hash" in session), false);
     assert.equal(database.prepare("SELECT COUNT(*) AS count FROM rate_limit_buckets WHERE bucket_key = ?").get("stale-key").count, 0);
 
-    const oauthStart = await fetch(`${baseUrl}/auth/github/start`);
+    const oauthStart = await fetch(`${baseUrl}/auth/github/start`, { redirect: "manual" });
     assert.equal(oauthStart.status, 302);
     assert.equal(database.prepare("SELECT COUNT(*) AS count FROM sessions WHERE token_hash = ?").get("expired-session-hash").count, 0);
     assert.equal(database.prepare("SELECT COUNT(*) AS count FROM oauth_transactions WHERE id = ?").get("expired-oauth").count, 0);
