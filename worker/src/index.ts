@@ -261,15 +261,14 @@ async function refreshGitHubAccountToken(
     return json({ error: "GitHub authorization expired. Reconnect this account." }, 401);
   }
   const oldRefreshToken = await decryptSecret(account.refresh_token_ciphertext, env.TOKEN_ENCRYPTION_KEY);
-  const response = await fetch("https://github.com/login/oauth/access_token", {
+  const refreshUrl = new URL("https://github.com/login/oauth/access_token");
+  refreshUrl.searchParams.set("client_id", env.GITHUB_CLIENT_ID);
+  refreshUrl.searchParams.set("client_secret", env.GITHUB_CLIENT_SECRET);
+  refreshUrl.searchParams.set("grant_type", "refresh_token");
+  refreshUrl.searchParams.set("refresh_token", oldRefreshToken);
+  const response = await fetch(refreshUrl, {
     method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
-    body: JSON.stringify({
-      client_id: env.GITHUB_CLIENT_ID,
-      client_secret: env.GITHUB_CLIENT_SECRET,
-      grant_type: "refresh_token",
-      refresh_token: oldRefreshToken,
-    }),
+    headers: { Accept: "application/json" },
   });
   const payload = await response.json().catch(() => null) as GitHubRefreshResponse | null;
   if (!response.ok || !payload || payload.error || !payload.access_token ||
