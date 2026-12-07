@@ -15,11 +15,13 @@ Dashboard / Browser
      -> static multilingual dashboard
      -> one private Codespace workspace (per preview)
         -> FastMCP TypeScript server
-           -> stdio (default)
-           -> authenticated Streamable HTTP preview
-        -> Playwright + Chromium
-        -> Xvfb + XFCE + x11vnc + noVNC
-        -> mouse, keyboard, screenshots
+           -> request-scoped runtime resolver
+           -> stdio (default) / authenticated Streamable HTTP preview
+        -> WorkspaceRuntime
+           -> per-workspace OperationQueue
+           -> BrowserSession (Playwright + Chromium)
+           -> DesktopSession (Xvfb + XFCE + x11vnc + noVNC)
+           -> mouse, keyboard, screenshots
 
 The Cloudflare Worker is an optional control-plane adapter. It does not host a persistent Linux desktop, X11, Chromium, or the long-running FastMCP workspace process.
 
@@ -35,11 +37,13 @@ The redesign adopts Prefect's official TypeScript counterpart, @prefecthq/fastmc
 
 ## Isolation model
 
-The preview assumes one Codespace process per workspace. The current browser and desktop modules are process-local, so this is not a multi-tenant runtime manager.
+The current branch removes the process-global browser/page and desktop-operation lock. Each WorkspaceRuntime owns its own browser, desktop adapter, display configuration, and shared per-workspace operation queue. WorkspaceRuntimeRegistry keys runtimes by the verified (userId, workspaceId) pair, caps active runtimes, and supports closing a workspace or every runtime belonging to a user.
+
+The stdio entrypoint and private HTTP preview still inject one explicit local/single-workspace runtime. The authenticated runtime resolver is available and requires the verified mcp scope plus userId and workspaceId claims, but the current fixed preview token does not carry userId and does not activate multi-user resolution. This branch is therefore not yet a public multi-tenant service.
 
 The target model is:
 
-- Each workspace runs its own isolated runtime process and browser/desktop instance.
+- Each workspace receives its own isolated runtime and browser/desktop instance; deployment may use a separate Codespace/process per workspace.
 - Every MCP credential is verified and bound to a MouseClick user, project, workspace, expiry, and allowed scopes.
 - Every tool derives its workspace from verified authentication claims and server-side membership checks; caller-supplied IDs alone never grant access.
 - A shared project has explicit owner, manager, editor, and viewer roles.
@@ -47,6 +51,8 @@ The target model is:
 - Revoking a user, token, workspace, or membership stops future access and closes the corresponding runtime resources.
 
 ## Five reference repositories
+
+The reviewed practices and explicit non-adoptions are recorded in [docs/reference-review.md](reference-review.md).
 
 - FastMCP: framework and protocol lifecycle, using the official TypeScript counterpart.
 - CLI-Anything: structured command design, discoverability, deterministic output, and end-to-end verification when a CLI is useful. Do not create a duplicate CLI without a demonstrated need.
@@ -60,7 +66,7 @@ Do not port the project to Rust or Python just to match a reference repository. 
 
 Dashboard WebMCP tools are a browser-native surface for browser-integrated/in-page agents only. They are not automatically forwarded to a remote MCP client. FastMCP remains the authoritative server-side interface for remote clients; management operations must be exposed there separately through the same authorization policy used by the dashboard API.
 
-WebMCP is a page-level API that complements the FastMCP server. The dashboard uses native `document.modelContext` to register read-only account/workspace summaries only after the control plane confirms a live authenticated session. It unregisters those tools when the auth mode changes. The browser runtime exposes a discovery-only MCP tool for the active page; the discovered metadata is origin-checked, size-bounded, and treated as untrusted.
+WebMCP is a page-level API that complements the FastMCP server. The dashboard uses native `document.modelContext` to register read-only account/workspace summaries only after the control plane confirms a live authenticated session. It unregisters those tools when the auth mode changes and revalidates the user plus linked-account set before every tool read. The browser runtime exposes a discovery-only MCP tool for the active page; the discovered metadata is origin-checked, size-bounded, and treated as untrusted.
 
 No website-provided tool can call MouseClick management APIs. Site annotations are informational only and are never authorization decisions. Every external website tool execution will require a trusted one-time dashboard confirmation; site-provided read-only/consequential annotations never bypass approval. Execution remains blocked until that confirmation path is implemented. If `document.modelContext` is unavailable, Playwright/DOM and desktop tools remain the fallback. No WebMCP polyfill, MCP-B bridge, or React dependency is added in this phase; the dashboard remains dependency-free.
 
