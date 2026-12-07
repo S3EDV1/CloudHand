@@ -35,7 +35,7 @@ function initializeRequest(headers = {}) {
       id: 1,
       method: "initialize",
       params: {
-        protocolVersion: "2025-03-26",
+        protocolVersion: "2025-06-18",
         capabilities: {},
         clientInfo: { name: "mouseclick-test-client", version: "0.1.0" },
       },
@@ -170,7 +170,7 @@ test("Node HTTP adapter forwards an authenticated MCP initialize request", async
         id: 1,
         method: "initialize",
         params: {
-          protocolVersion: "2025-03-26",
+          protocolVersion: "2025-06-18",
           capabilities: {},
           clientInfo: { name: "node-http-test-client", version: "0.1.0" },
         },
