@@ -4,7 +4,7 @@
 
 CloudHand is an experimental, self-hostable computer environment exposed to AI assistants through the Model Context Protocol (MCP). The long-term goal is a separate Linux cloud desktop with a real browser, screen visibility, mouse, keyboard, and persistent workspace. It does **not** control your personal computer.
 
-> **Status: early prototype.** The first implementation currently exposes browser automation tools. The remote desktop, visible GUI, desktop-wide mouse/keyboard control, persistence layer, and hardened remote deployment are not complete yet.
+> **Status: early prototype.** Browser automation and basic virtual-desktop mouse/keyboard tools are implemented. The Codespaces desktop preview is experimental; durable persistence, production-grade isolation, action confirmations, and hardened remote deployment are not complete yet.
 
 ## Non-negotiable constraints
 
@@ -26,6 +26,13 @@ The MCP server currently provides:
 | `browser_get_state` | Read the current URL and page title |
 | `browser_screenshot` | Return a screenshot of the browser viewport |
 | `browser_close` | Close the browser session |
+| `desktop_get_size` | Read virtual desktop dimensions |
+| `desktop_move_mouse` | Move the desktop pointer to coordinates |
+| `desktop_click` | Left, middle, or right click |
+| `desktop_scroll` | Scroll up or down |
+| `desktop_type_text` | Type text into the focused desktop application |
+| `desktop_press_key` | Press a key or shortcut |
+| `desktop_screenshot` | Capture the full virtual desktop |
 
 The browser is launched headless by default. Set `CLOUDHAND_HEADLESS=false` only when a graphical display is available.
 
