@@ -41,7 +41,7 @@ function defaultCommandRunner(
 }
 
 export class DesktopSession {
-  private readonly display: string | (() => string | undefined);
+  private readonly display: string | (() => string | undefined) | undefined;
   private readonly runCommand: DesktopCommandRunner;
 
   constructor(
