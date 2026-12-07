@@ -10,6 +10,15 @@ import {
   readPageState,
   typeText,
 } from "./browser/session.js";
+import {
+  captureDesktopScreenshot,
+  clickMouse,
+  getDesktopSize,
+  moveMouse,
+  pressDesktopKey,
+  scrollMouse,
+  typeDesktopText,
+} from "./desktop/session.js";
 
 const server = new McpServer({
   name: "cloudhand",
@@ -104,6 +113,97 @@ server.registerTool(
   async () => {
     await closeBrowser();
     return { content: [{ type: "text", text: "Browser closed." }] };
+  },
+);
+
+server.registerTool(
+  "desktop_get_size",
+  {
+    description: "Get the width and height of CloudHand's virtual Linux desktop.",
+    inputSchema: z.object({}),
+  },
+  async () => {
+    const size = await getDesktopSize();
+    return { content: [{ type: "text", text: JSON.stringify(size) }] };
+  },
+);
+
+server.registerTool(
+  "desktop_move_mouse",
+  {
+    description: "Move the pointer to integer coordinates on the virtual desktop.",
+    inputSchema: z.object({
+      x: z.number().int().min(0).max(16_384),
+      y: z.number().int().min(0).max(16_384),
+    }),
+  },
+  async ({ x, y }) => ({
+    content: [{ type: "text", text: await moveMouse(x, y) }],
+  }),
+);
+
+server.registerTool(
+  "desktop_click",
+  {
+    description: "Click the left, middle, or right mouse button on the virtual desktop.",
+    inputSchema: z.object({ button: z.number().int().min(1).max(3) }),
+  },
+  async ({ button }) => ({
+    content: [{ type: "text", text: await clickMouse(button) }],
+  }),
+);
+
+server.registerTool(
+  "desktop_scroll",
+  {
+    description: "Scroll the virtual desktop up or down by a bounded number of steps.",
+    inputSchema: z.object({
+      direction: z.enum(["up", "down"]),
+      steps: z.number().int().min(1).max(20),
+    }),
+  },
+  async ({ direction, steps }) => ({
+    content: [{ type: "text", text: await scrollMouse(direction, steps) }],
+  }),
+);
+
+server.registerTool(
+  "desktop_type_text",
+  {
+    description: "Type up to 4,000 characters into the currently focused desktop application.",
+    inputSchema: z.object({ text: z.string().max(4_000) }),
+  },
+  async ({ text }) => ({
+    content: [{ type: "text", text: await typeDesktopText(text) }],
+  }),
+);
+
+server.registerTool(
+  "desktop_press_key",
+  {
+    description: "Press a desktop key or shortcut such as CTRL+L, ALT+TAB, or Return.",
+    inputSchema: z.object({ key: z.string().min(1).max(40) }),
+  },
+  async ({ key }) => ({
+    content: [{ type: "text", text: await pressDesktopKey(key) }],
+  }),
+);
+
+server.registerTool(
+  "desktop_screenshot",
+  {
+    description: "Capture the entire virtual Linux desktop as a PNG image.",
+    inputSchema: z.object({}),
+  },
+  async () => {
+    const screenshot = await captureDesktopScreenshot();
+    return {
+      content: [{
+        type: "image",
+        data: screenshot.toString("base64"),
+        mimeType: "image/png",
+      }],
+    };
   },
 );
 
