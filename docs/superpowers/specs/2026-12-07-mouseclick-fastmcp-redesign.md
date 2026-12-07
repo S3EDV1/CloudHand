@@ -5,7 +5,7 @@ Status: implementation direction accepted by repository owner; not a release app
 
 ## Intent
 
-Turn MouseClick from a prototype with a stdio MCP server and a separate dashboard/control-plane into a self-hostable, multi-user cloud-computer platform. An AI assistant controls only the cloud workspace assigned to its authenticated user and workspace. The human can inspect that same workspace through a separately authenticated live viewer and review real screenshot evidence.
+Turn MouseClick from a prototype with a stdio MCP server and a separate dashboard/control-plane into a self-hostable cloud-computer platform for individual users. Each AI assistant controls only the private cloud workspace owned by its authenticated user. The human can inspect that same workspace through a separately authenticated live viewer and review real screenshot evidence. There is no team or shared-workspace feature.
 
 ## Product invariants
 
@@ -14,7 +14,7 @@ Turn MouseClick from a prototype with a stdio MCP server and a separate dashboar
 - GitHub Codespaces compute and storage are charged to the individual GitHub account owner under GitHub's own limits. MouseClick must not pay for users or bypass quotas.
 - Free-tier-first. No paid API or service is required. Gemini vision remains explicit opt-in and is not described as guaranteed free or unlimited.
 - Multi-tenant access is denied by default. Authentication is not authorization.
-- Browser, desktop, screenshots, viewer streams, and persisted files are scoped to one workspace and one authorized principal.
+- Browser, desktop, screenshots, viewer streams, and persisted files are scoped to one user and that user's workspace.
 - No production-readiness claim until negative cross-tenant tests, real OAuth/Codespaces tests, viewer tests, and security review pass.
 - No PR merge or production deployment without owner approval.
 
@@ -26,8 +26,8 @@ FastMCP must not be treated as the security boundary by itself. Use its authenti
 
 ## System boundaries
 
-1. **Dashboard and control plane**: GitHub OAuth, linked accounts, repositories, Codespaces lifecycle, project/team membership, workspace metadata, MCP credential issuance/revocation, viewer ticket issuance, activity and evidence metadata.
-2. **Workspace runtime**: one isolated Linux Codespace/runtime per workspace, containing the FastMCP server, Playwright browser context, X11 desktop, screenshot capture, and workspace files. Runtime credentials are short-lived and bound to a single workspace.
+1. **Dashboard and control plane**: GitHub OAuth, linked accounts, repositories, Codespaces lifecycle, private user-owned workspace metadata, MCP credential issuance/revocation, viewer ticket issuance, activity and evidence metadata.
+2. **Workspace runtime**: one isolated Linux Codespace/runtime per user-owned workspace, containing the FastMCP server, Playwright browser context, X11 desktop, screenshot capture, and workspace files. Runtime credentials are short-lived and bound to one user and one workspace.
 3. **MCP transport**: stdio for local/private compatibility and authenticated Streamable HTTP for remote clients. Every remote request is authenticated and authorized before a tool runs. No shared process-global browser/desktop state across tenants.
 4. **Human viewer**: authenticated, short-lived, workspace-bound WebSocket/noVNC access with explicit connect/disconnect and revocation.
 5. **Evidence**: actual before/after PNGs with workspace/task/action IDs, timestamps, capture source, and verification status. No image bytes or credentials in logs.
@@ -35,10 +35,10 @@ FastMCP must not be treated as the security boundary by itself. Use its authenti
 ## Authorization model
 
 - MouseClick user identity is distinct from GitHub identity and workspace ownership.
-- A project has an owner/manager and explicit members. Initial roles: owner, manager, editor, viewer. Permissions are explicit and tested; viewer is read-only.
-- A workspace belongs to one project and has one owning GitHub account/Codespace identity.
-- MCP credentials are hashed at rest, shown only once, expiring, revocable, scoped to a user, project, workspace, and allowed actions.
-- Every MCP tool resolves the authenticated principal and workspace from verified claims/database state. Never trust caller-supplied user IDs or workspace IDs without an ownership check.
+- Every project and workspace is private to one MouseClick user. Cross-user sharing, invitations, memberships, and roles are not supported.
+- A workspace belongs to one MouseClick user and one linked GitHub account/Codespace identity.
+- MCP credentials are hashed at rest, shown only once, expiring, revocable, and scoped to one user, workspace, and allowed actions.
+- Every MCP tool resolves the authenticated user and workspace from verified claims/database ownership state. Never trust caller-supplied user IDs or workspace IDs without an ownership check.
 - Each workspace runtime has its own browser/desktop process and lifecycle. Locks are per workspace, never used as a substitute for tenant isolation.
 - Viewer tickets are short-lived, single-purpose, workspace-bound, and revocable. No long-lived viewer token in a URL or logs.
 
@@ -57,8 +57,8 @@ Karpathy-inspired project rules remain: think before coding, simplicity first, s
 - Preserve working behavior and contracts first. Build compatibility tests for all existing MCP tools and dashboard/control-plane APIs.
 - Introduce FastMCP TS behind a new server factory; migrate tool-by-tool while retaining the existing stdio entrypoint until compatibility is proven.
 - Add authenticated Streamable HTTP using Fastmcp's supported transport and a persistent MouseClick verifier. Do not expose the endpoint before authentication, token revocation, origin/host protections, rate limits, and cross-tenant tests are in place.
-- Refactor browser and desktop modules from process-global singletons into explicit workspace-scoped runtime objects. Keep one runtime process per workspace as the initial isolation boundary.
-- Extend the database with projects, memberships/roles, workspace bindings, scoped MCP credentials, viewer tickets, tasks, evidence metadata, and retention state. Add migrations and tenant-negative tests.
+- Refactor browser and desktop modules from process-global singletons into explicit user/workspace-scoped runtime objects. The runtime registry key must include both verified user ID and workspace ID.
+- Extend the database with user-owned workspace bindings, scoped MCP credentials, viewer tickets, tasks, evidence metadata, and retention state. Add migrations and cross-user ownership-negative tests; do not add team or membership tables.
 - Add authenticated viewer proxy and screenshot/evidence timeline only after runtime isolation is established.
 - Keep Cloudflare Worker as an optional adapter. The portable self-hosted Node control plane remains supported; do not run persistent Linux/X11/Chromium workloads inside Workers.
 - Retire the old MCP SDK server wiring only after FastMCP compatibility tests and both stdio/HTTP integration tests pass.
@@ -76,8 +76,8 @@ Karpathy-inspired project rules remain: think before coding, simplicity first, s
 
 1. Existing browser and desktop MCP tool names, schemas, return types, and image content remain compatible unless a documented versioned change is necessary.
 2. FastMCP stdio and Streamable HTTP both work; remote HTTP rejects missing, invalid, expired, revoked, wrong-audience, and wrong-workspace credentials.
-3. Cross-tenant tests prove user A cannot list, invoke, observe, screenshot, view, or mutate user B's resources.
-4. Project role tests prove viewer/editor/manager/owner permissions at API, MCP, and viewer boundaries.
+3. Cross-user tests prove user A cannot list, invoke, observe, screenshot, view, or mutate user B's resources.
+4. Ownership tests prove every API, MCP, and viewer operation is restricted to the authenticated resource owner.
 5. Browser and desktop state are isolated per workspace and cleaned up on revoke/stop/expiry.
 6. Live viewer connect, pause/resume, disconnect, expiry, and revocation work; cross-workspace WebSocket attempts fail.
 7. Evidence stores actual captured before/after images and truthful metadata; no generated placeholder images.
@@ -97,7 +97,7 @@ WebMCP complements FastMCP; it does not replace the MCP server, remote MCP trans
 - FastMCP remains the authoritative server-side interface for remote AI clients. MouseClick management operations must be exposed through FastMCP separately and must call the same server-side authorization policy as the dashboard API.
 
 - The dashboard may register a deliberately small set of page tools through `document.modelContext.registerTool()` after the user is authenticated and the backend is in live mode.
-- Dashboard tools are scoped to the signed-in MouseClick principal and the user's authorized projects/workspaces. They must call the same server-side authorization policy as the dashboard API; browser-side role checks are not security.
+- Dashboard tools are scoped to the signed-in MouseClick user and that user's private workspaces. They must call the same server-side ownership policy as the dashboard API; browser-side checks are not security.
 - First release exposes read-only discovery/status operations only. No GitHub account linking, Codespaces create/start/stop, token issuance/revocation, role changes, or destructive actions are exposed until a trusted user-confirmation flow is implemented and tested.
 - Do not expose demo/sample data as real tools. Registration is removed or disabled when the user signs out or authorization context changes.
 - The dashboard is plain HTML/JavaScript; do not add React WebMCP hooks or an MCP bridge that duplicates FastMCP.
