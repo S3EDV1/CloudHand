@@ -167,7 +167,12 @@ export async function discoverWebMcpToolsFromPage(page: Page): Promise<WebMcpDis
     const modelContext = (document as Document & { modelContext?: ModelContextLike }).modelContext;
     if (!modelContext || typeof modelContext.getTools !== "function") return null;
 
-    const tools = await modelContext.getTools();
+    let tools: PageTool[];
+    try {
+      tools = await modelContext.getTools();
+    } catch {
+      return { discoveryBlocked: true };
+    }
     if (tools.length > limits.maxTools) return { tooManyTools: true };
 
     const result = tools.map((tool) => ({
@@ -190,6 +195,15 @@ export async function discoverWebMcpToolsFromPage(page: Page): Promise<WebMcpDis
       origin: activeUrl.origin,
       tools: [],
       notice: "This browser or page does not expose the WebMCP API. Existing Playwright controls remain available.",
+    };
+  }
+
+  if (isRecord(raw) && raw.discoveryBlocked === true) {
+    return {
+      supported: true,
+      origin: activeUrl.origin,
+      tools: [],
+      notice: "The page or browser policy blocked WebMCP discovery. Existing Playwright controls remain available.",
     };
   }
 
