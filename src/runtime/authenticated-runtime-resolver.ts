@@ -15,7 +15,6 @@ export type WorkspaceAuthorizer = (
 
 export function createAuthenticatedRuntimeResolver(
   registry: WorkspaceRuntimeRegistry,
-  authorizeWorkspace: WorkspaceAuthorizer,
 ): (context: McpContext, permission: WorkspacePermission) => Promise<WorkspaceRuntime> {
   return async (context, permission) => {
     const auth = context.auth;
@@ -34,10 +33,8 @@ export function createAuthenticatedRuntimeResolver(
       throw new Error("Verified MCP token is missing or has an invalid workspaceId claim.");
     }
 
-    if (!await authorizeWorkspace(context, userId, workspaceId, permission)) {
-      throw new Error("User is not authorized for this workspace.");
-    }
-
-    return registry.getOrCreate({ workspaceId });
+    // The signed user claim is the ownership boundary. Team membership and shared
+    // workspaces are intentionally not part of the single-user product model.
+    return registry.getOrCreate({ userId, workspaceId });
   };
 }
