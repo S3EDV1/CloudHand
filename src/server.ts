@@ -24,7 +24,7 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
   const server = new FastMCP({
     name: "mouseclick",
     version: "0.1.0",
-    auth: options.auth,
+    ...(options.auth ? { auth: options.auth } : {}),
     http: { cors: false },
     dnsRebinding: {
       enabled: true,
