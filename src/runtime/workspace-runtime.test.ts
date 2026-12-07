@@ -7,9 +7,9 @@ import {
 } from "./workspace-runtime.js";
 
 test("workspace runtimes keep identity and mutable state separate", async () => {
-  const first = new WorkspaceRuntime({ userId: "user-a", workspaceId: "workspace-1" });
-  const second = new WorkspaceRuntime({ userId: "user-b", workspaceId: "workspace-1" });
-  const third = new WorkspaceRuntime({ userId: "user-a", workspaceId: "workspace-2" });
+  const first = new WorkspaceRuntime({ userId: "user-a", workspaceId: "workspace-1", display: ":1" });
+  const second = new WorkspaceRuntime({ userId: "user-b", workspaceId: "workspace-1", display: ":2" });
+  const third = new WorkspaceRuntime({ userId: "user-a", workspaceId: "workspace-2", display: ":3" });
 
   assert.notEqual(first.queue, second.queue);
   assert.notEqual(first.queue, third.queue);
@@ -26,7 +26,7 @@ test("workspace runtimes keep identity and mutable state separate", async () => 
 });
 
 test("registry reuses only the exact user/workspace pair", async () => {
-  const registry = new WorkspaceRuntimeRegistry();
+  const registry = new WorkspaceRuntimeRegistry({ createRuntime: (identity) => new WorkspaceRuntime({ ...identity, display: ":100" }) });
   const first = registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-1" });
   const same = registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-1" });
   const otherUser = registry.getOrCreate({ userId: "user-b", workspaceId: "workspace-1" });
@@ -40,7 +40,7 @@ test("registry reuses only the exact user/workspace pair", async () => {
 });
 
 test("registry fails closed at its active runtime limit", async () => {
-  const registry = new WorkspaceRuntimeRegistry({ maxActiveRuntimes: 1 });
+  const registry = new WorkspaceRuntimeRegistry({ maxActiveRuntimes: 1, createRuntime: (identity) => new WorkspaceRuntime({ ...identity, display: ":101" }) });
   registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-1" });
   assert.throws(
     () => registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-2" }),
@@ -50,7 +50,7 @@ test("registry fails closed at its active runtime limit", async () => {
 });
 
 test("closing a user removes only that user's workspaces", async () => {
-  const registry = new WorkspaceRuntimeRegistry({ maxActiveRuntimes: 3 });
+  const registry = new WorkspaceRuntimeRegistry({ maxActiveRuntimes: 3, createRuntime: (identity) => new WorkspaceRuntime({ ...identity, display: ":102" }) });
   const first = registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-1" });
   const second = registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-2" });
   const other = registry.getOrCreate({ userId: "user-b", workspaceId: "workspace-1" });
@@ -69,7 +69,7 @@ test("runtime rejects blank identities and registry rejects mismatched factory i
 
   const registry = new WorkspaceRuntimeRegistry({
     createRuntime: (_identity: WorkspaceRuntimeIdentity) =>
-      new WorkspaceRuntime({ userId: "different-user", workspaceId: "workspace-1" }),
+      new WorkspaceRuntime({ userId: "different-user", workspaceId: "workspace-1", display: ":9" }),
   });
   assert.throws(
     () => registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-1" }),
