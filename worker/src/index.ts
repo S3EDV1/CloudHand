@@ -387,7 +387,10 @@ export default {
       const spaceAction = url.pathname.match(/^\/api\/github\/accounts\/([A-Za-z0-9_-]{12,64})\/codespaces\/([A-Za-z0-9-]{1,64})(?:\/(start|stop))?$/);
       if (spaceAction && request.method === "DELETE" && !spaceAction[3]) return await changeCodespaceState(request, env, spaceAction[1]!, spaceAction[2]!, "delete");
       if (spaceAction && request.method === "POST" && (spaceAction[3] === "start" || spaceAction[3] === "stop")) return await changeCodespaceState(request, env, spaceAction[1]!, spaceAction[2]!, spaceAction[3]);
-      if (request.method === "POST" && url.pathname === "/auth/logout") return await logout(request, env);
+      if (request.method === "POST" && url.pathname === "/auth/logout") {
+        if (!hasSameOrigin(request, env)) return json({ error: "Invalid request origin." }, 403);
+        return await logout(request, env);
+      }
       if (url.pathname.startsWith("/auth/") || url.pathname.startsWith("/api/")) return json({ error: "Not found." }, 404);
       return new Response("MouseClick control plane", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     } catch {
