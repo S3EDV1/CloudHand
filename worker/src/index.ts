@@ -5,7 +5,7 @@ interface D1PreparedStatement {
   run<T = unknown>(): Promise<D1Result<T>>;
 }
 interface D1Database { prepare(query: string): D1PreparedStatement; }
-interface Env {
+export interface Env {
   DB: D1Database;
   GITHUB_CLIENT_ID: string;
   GITHUB_CLIENT_SECRET: string;
@@ -62,7 +62,7 @@ export async function encryptSecret(plaintext: string, encodedKey: string): Prom
   const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoder.encode(plaintext));
   return `${toBase64Url(iv)}.${toBase64Url(new Uint8Array(ciphertext))}`;
 }
-export async function decryptSecret(value: string, encodedKey: string): Promise<string> {
+export export async function decryptSecret(value: string, encodedKey: string): Promise<string> {
   const [ivPart, cipherPart, extra] = value.split(".");
   if (!ivPart || !cipherPart || extra !== undefined) throw new Error("Invalid encrypted secret format.");
   const key = await encryptionKey(encodedKey);
@@ -106,7 +106,7 @@ function appUrl(env: Env, path: string): string {
   }
   return new URL(path, base).toString();
 }
-async function currentUser(request: Request, env: Env): Promise<string | null> {
+export async function currentUser(request: Request, env: Env): Promise<string | null> {
   const raw = cookieValue(request, SESSION_COOKIE);
   if (!raw) return null;
   const row = await env.DB.prepare(
@@ -260,7 +260,7 @@ interface GitHubRefreshResponse extends GitHubTokenResponse {
   error?: string;
   error_description?: string;
 }
-async function refreshGitHubAccountToken(
+export async function refreshGitHubAccountToken(
   env: Env,
   accountId: string,
   account: StoredAccountToken,
@@ -327,7 +327,7 @@ async function selectedAccountToken(request: Request, env: Env, accountId: strin
   const refreshed = await refreshGitHubAccountToken(env, accountId, account);
   return typeof refreshed === "string" ? { token: refreshed } : refreshed;
 }
-async function githubApi(token: string, path: string, method = "GET", body?: unknown): Promise<{ response: Response; payload: unknown }> {
+export async function githubApi(token: string, path: string, method = "GET", body?: unknown): Promise<{ response: Response; payload: unknown }> {
   const response = await fetch(`https://api.github.com${path}`, {
     method,
     headers: {
@@ -346,7 +346,7 @@ function githubFailure(status: number, payload: unknown): Response {
     ? payload.message : "GitHub API request failed.";
   return json({ error: message }, status);
 }
-async function enforceRateLimit(env: Env, key: string, limit: number): Promise<Response | null> {
+export async function enforceRateLimit(env: Env, key: string, limit: number): Promise<Response | null> {
   const now = Math.floor(Date.now() / 1000);
   const windowStart = Math.floor(now / 60) * 60;
   await env.DB.prepare("DELETE FROM rate_limit_buckets WHERE window_start < ?").bind(now - 120).run();
@@ -365,7 +365,7 @@ async function enforceRateLimit(env: Env, key: string, limit: number): Promise<R
     { "Retry-After": String(60 - (now - windowStart)) },
   );
 }
-async function recordAudit(
+export async function recordAudit(
   env: Env,
   userId: string,
   accountId: string,
