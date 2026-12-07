@@ -110,6 +110,41 @@ test("Codespaces create is scoped to the selected account and verifies repositor
   }
 });
 
+test("Codespaces create rejects oversized streamed bodies before contacting GitHub", async () => {
+  const accountId = "account_123456789012345678";
+  const encryptedToken = await encryptSecret("github-user-token", key);
+  const env = {
+    DB: new FakeD1(accountId, encryptedToken),
+    GITHUB_CLIENT_ID: "client-id",
+    GITHUB_CLIENT_SECRET: "client-secret",
+    APP_BASE_URL: "https://mouseclick.example",
+    TOKEN_ENCRYPTION_KEY: key,
+  };
+  const originalFetch = globalThis.fetch;
+  let githubCalled = false;
+  globalThis.fetch = async () => {
+    githubCalled = true;
+    return new Response("[]", { status: 200 });
+  };
+  try {
+    const response = await worker.fetch(new Request(
+      "https://mouseclick.example/api/github/accounts/account_123456789012345678/codespaces",
+      {
+        method: "POST",
+        headers: {
+          Origin: "https://mouseclick.example",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ repositoryId: 987, padding: "x".repeat(9000) }),
+      },
+    ), env as never);
+    assert.equal(response.status, 413);
+    assert.equal(githubCalled, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Codespaces API denies an account ID owned by another MouseClick user", async () => {
   const accountId = "account_123456789012345678";
   const encryptedToken = await encryptSecret("github-user-token", key);
