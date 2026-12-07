@@ -23,7 +23,7 @@
     registrationController?.abort();
     registrationController = null;
 
-    const modelContext = document.modelContext;
+    const modelContext = document.modelContext || navigator.modelContext;
     if (
       snapshot?.mode !== "live" ||
       typeof snapshot.userId !== "string" ||
