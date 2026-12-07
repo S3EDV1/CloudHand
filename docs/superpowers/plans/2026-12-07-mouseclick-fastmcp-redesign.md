@@ -39,13 +39,15 @@ Acceptance: FastMCP stdio behaves like the old server; FastMCP conformance passe
 
 Detailed design: `docs/superpowers/specs/2026-12-07-workspace-runtime-isolation.md`.
 
-1. Replace module-global browser variables with a `BrowserSession` owned by one workspace runtime.
-2. Replace desktop operations/global locks with a workspace-scoped desktop adapter and operation queue.
-3. Make every MCP tool resolve an explicit authorized workspace runtime.
-4. Add tests creating two independent workspaces and proving browser pages, desktop operations, screenshots, and locks do not cross.
-5. Add deterministic cleanup on close, process shutdown, workspace stop, and auth revocation.
+1. [x] Replace module-global browser variables with a `BrowserSession` owned by one workspace runtime.
+2. [x] Replace desktop operations/global locks with a workspace-scoped desktop adapter and shared per-workspace operation queue.
+3. [x] Make every MCP tool resolve a runtime from the current FastMCP request context when a resolver is configured; add a resolver that requires verified `mcp`, `userId`, and `workspaceId` claims.
+4. [x] Add tests for independent browser sessions, desktop displays, queues, request-scoped runtime resolution, registry isolation, and atomic screenshot/size capture.
+5. [~] Add deterministic close on browser/runtime close and server shutdown; registry exposes workspace/user close hooks. Wiring Codespaces stop and credential-revocation events remains for Phases 3–4.
 
-Acceptance: two runtime instances have no shared mutable browser/desktop state; negative isolation tests pass.
+The private HTTP preview still injects one explicit local runtime because its temporary static token has no userId claim. It is not multi-user yet.
+
+Acceptance: core runtime isolation, request resolution, queue, and cleanup tests pass. Lifecycle hooks must be connected to real workspace stop and auth-revocation events before multi-user release.
 
 ## Phase 3 — Persistent credentials and remote MCP
 
