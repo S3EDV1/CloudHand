@@ -16,7 +16,11 @@ Multiple authorized clients may connect to the same workspace only when the work
 
 ## Remote transport gate
 
-Do not expose Streamable HTTP until all of these are implemented and tested:
+## Public and multi-tenant remote transport gate
+
+An experimental single-workspace Streamable HTTP preview now exists in the open PR stack. It is bound to one Codespace process, uses a manually configured fixed-expiry bearer token, and is exposed only through a private forwarded port. It is not a public/shared endpoint and does not provide control-plane-issued credentials, user/workspace membership checks, or multi-tenant isolation. Do not share its token or reuse one process across unrelated workspaces.
+
+Do not promote this preview to a public or multi-user Streamable HTTP service until all of these are implemented and tested:
 
 1. Authenticate every request with a revocable credential; never trust a caller-provided user or workspace ID.
 2. Bind the credential to one MouseClick user, one GitHub account, one Codespace/workspace, and explicit scopes.

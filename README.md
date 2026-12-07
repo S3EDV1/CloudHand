@@ -4,7 +4,7 @@
 
 MouseClick is an experimental, self-hostable computer environment exposed to AI assistants through the Model Context Protocol (MCP). The long-term goal is a separate Linux cloud desktop with a real browser, screen visibility, mouse, keyboard, and persistent workspace. It does **not** control your personal computer.
 
-> **Status: early prototype.** Browser automation, virtual-desktop controls, GitHub App authentication, account-scoped Codespaces APIs, a portable Node.js control plane, token refresh/revocation, account unlinking, persistent rate limits, and audit events are implemented in the open PR stack. The existing CI run on PR #13 passes, but the changes are not merged. The dashboard UI is implemented in the open PR stack, and PR #14 adds tenant-scoped activity history and session management; PR #15 adds individual-session revocation with tenant checks and audit logging. The portable Node host serves the dashboard and authenticated APIs from one origin; the separate Vercel preview is static and not connected to a live backend. Live GitHub App/OAuth testing, refresh-race testing, public-edge abuse protection, authenticated remote MCP, and team workspace authorization remain incomplete.
+> **Status: early prototype.** Browser automation, virtual-desktop controls, GitHub App authentication, account-scoped Codespaces APIs, a portable Node.js control plane, token refresh/revocation, account unlinking, persistent rate limits, and audit events are implemented in the open PR stack. The existing CI run on PR #13 passes, but the changes are not merged. The dashboard UI is implemented in the open PR stack, and PR #14 adds tenant-scoped activity history and session management; PR #15 adds individual-session revocation with tenant checks and audit logging. The portable Node host serves the dashboard and authenticated APIs from one origin; the separate Vercel preview is static and not connected to a live backend. Live GitHub App/OAuth testing, refresh-race testing, public-edge abuse protection, multi-user remote MCP authorization, and team workspace authorization remain incomplete. PR #16 adds an optional single-workspace authenticated HTTP preview.
 
 ## Non-negotiable constraints
 
@@ -85,6 +85,36 @@ The integration is pinned to `gemini-3.1-flash-lite`, currently listed with free
 
 The live human viewer remains the experimental noVNC preview through the private Codespaces port. It is not yet a production dashboard viewer.
 
+## Authenticated remote MCP (single-workspace preview)
+
+The optional HTTP endpoint uses the existing official `@modelcontextprotocol/server` package. It does not add `@modelcontextprotocol/node` or any other dependency.
+
+The endpoint is a **single-workspace preview**, not a multi-user production service. Each Codespace runs its own process and private forwarded port. Do not share the endpoint or its bearer token with another user. Team roles, per-workspace control-plane authorization, and remote desktop viewer authorization are still separate work.
+
+1. In the Codespace, copy the exact HTTPS URL shown for port `8788` in the Ports tab.
+2. Generate a random token and a fixed seven-day expiry:
+
+```bash
+export MOUSECLICK_MCP_TOKEN="$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))")"
+export MOUSECLICK_MCP_TOKEN_EXPIRES_AT="$(node -e "process.stdout.write(String(Math.floor(Date.now()/1000)+7*86400))")"
+export MOUSECLICK_MCP_PUBLIC_ORIGIN="https://YOUR-CODESPACE-PORT-URL"
+export HOST="0.0.0.0"
+export PORT="8788"
+npm run build
+npm run start:http
+```
+
+3. Configure your MCP client to use `https://YOUR-CODESPACE-PORT-URL/mcp` with the HTTP Bearer token from `MOUSECLICK_MCP_TOKEN`.
+4. If the client sends an `Origin` header, set `MOUSECLICK_MCP_ALLOWED_ORIGINS` to its exact origin before starting the server. Requests without an Origin header are allowed.
+5. The Origin allowlist is a request-origin check, not CORS support. Browser-based cross-origin MCP clients are not supported yet; use a native MCP client or a same-origin proxy.
+
+Security boundaries:
+- The forwarded Codespaces port is configured as **private**.
+- The server requires a bearer token with a fixed expiry, validates the exact Host header, checks any supplied Origin against an explicit allowlist, limits request bodies to 1 MiB, and rate-limits requests to 120 per minute per workspace process.
+- The bearer token is held only in the process environment. Do not commit it, paste it into issue comments, or put it in screenshots/logs. Generate a new token and restart the server when it expires.
+- The HTTP transport is stateless; the browser and desktop controls still operate on the one Codespace process. It does not provide separate desktop/browser instances for multiple users or multiple AI clients.
+- This preview does not yet include team roles, per-workspace token issuance/revocation from the dashboard, live GitHub OAuth verification, or an authenticated human desktop viewer.
+
 ## Development
 
 Requirements: Node.js 22 or newer.
@@ -132,4 +162,4 @@ The implementation under `worker/` provides a portable Node.js control plane and
 
 See [worker/README.md](worker/README.md), [the D1 migrations](worker/migrations/), [the backend security status](docs/backend-security-status.md), and [the implementation notes](docs/github-auth-codespaces.md).
 
-The PR stack is not merged or deployed. It requires a configured GitHub App, persistent database, secrets, HTTPS, and the exact callback URL. CI covers local tests and the desktop/noVNC container smoke test; it does not replace live GitHub OAuth, refresh-token rotation, grant revocation, multi-account tenant-isolation, refresh-race, or real Codespaces billing/lifecycle tests. Public deployment still needs unauthenticated OAuth abuse protection and data-retention policies. The dashboard, authenticated remote MCP, and team workspace authorization remain follow-up work.
+The PR stack is not merged or deployed. It requires a configured GitHub App, persistent database, secrets, HTTPS, and the exact callback URL. CI covers local tests and the desktop/noVNC container smoke test; it does not replace live GitHub OAuth, refresh-token rotation, grant revocation, multi-account tenant-isolation, refresh-race, or real Codespaces billing/lifecycle tests. Public deployment still needs an explicit audit-retention policy and reverse-proxy rate-limit configuration. The dashboard and a single-workspace authenticated remote MCP preview are implemented in the open PR stack; live GitHub OAuth, multi-user remote MCP authorization, team roles/workspace authorization, and a production desktop viewer remain incomplete.

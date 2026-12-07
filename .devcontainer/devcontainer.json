@@ -5,11 +5,17 @@
     "context": "."
   },
   "forwardPorts": [
-    6080
+    6080,
+    8788
   ],
   "portsAttributes": {
     "6080": {
       "label": "MouseClick experimental remote desktop",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    },
+    "8788": {
+      "label": "MouseClick authenticated MCP",
       "onAutoForward": "notify",
       "visibility": "private"
     }

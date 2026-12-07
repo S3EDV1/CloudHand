@@ -62,7 +62,7 @@ Navigation can be simplified for the first release, but the underlying destinati
 
 ## Current implementation status
 
-The repository does not yet contain the production dashboard. The experimental noVNC preview is opened through a private Codespaces forwarded port. The `desktop_observe` MCP tool returns a screenshot and optional Gemini analysis, but it does not persist a before/after task timeline. Do not present these prototype paths as the completed dashboard experience.
+The open PR stack contains a responsive multilingual dashboard preview with workspace/account navigation, activity history, and session/security settings. The portable Node host serves the dashboard and authenticated APIs from one origin; the separate Vercel preview is static and is not connected to a live backend. The experimental noVNC viewer is still a private Codespaces forwarded port, not an authenticated production dashboard viewer. The `desktop_observe` MCP tool returns a real screenshot and optional Gemini analysis, but there is no persisted before/after task evidence timeline yet. Live GitHub OAuth and Codespaces lifecycle journeys have not been verified against a configured GitHub App. Do not present this preview as a completed production dashboard.
 
 ## Screen requirements
 

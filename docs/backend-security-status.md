@@ -15,6 +15,7 @@ This document records the controls implemented in the backend-hardening branch a
 - SQLite self-hosting applies all numbered SQL migrations in order. CI validates all migration files.
 - Authenticated users can list their active sessions without exposing token hashes and revoke other sessions while preserving the current session; the mutation requires a matching Origin.
 - Authenticated users can view the latest 50 audit events scoped to their own user ID.
+- An optional single-workspace stateless MCP HTTP preview is added in the open PR stack. It uses a fixed-expiry bearer token, exact Host validation, an optional Origin allowlist, a 1 MiB request-body limit, and a per-process request limit; the Codespaces port is private. Tokens are configured manually in the Codespace and are not centrally issued or revoked by the dashboard.
 
 ## Limits and remaining work
 
@@ -22,7 +23,7 @@ This document records the controls implemented in the backend-hardening branch a
 - Expired OAuth transactions, sessions, and rate-limit buckets are cleaned opportunistically. Audit events still have no scheduled retention cleanup; define a bounded policy before long-term production use.
 - Audit history is available through a tenant-scoped API and dashboard view (latest 50 events); export and retention controls remain unimplemented.
 - There is no GitHub App authorization-revocation webhook handler yet. A revoked token is expected to fail at GitHub and may require the user to reconnect.
-- Session management now lists active sessions and revokes all other sessions while preserving the current one. Individual-session revocation remains open.
+- Session management lists active sessions, supports bulk revocation of other sessions, and supports revoking one other session by opaque identifier. The current session and sessions owned by other users are protected; successful individual revocations are audited. Audit retention/export and coverage for other session-management events remain open.
 - Live GitHub OAuth, refresh-token rotation, grant revocation, and real Codespaces billing/lifecycle have not been tested against a configured GitHub App.
 - Multi-instance refresh-token rotation must be exercised against the actual D1/SQLite deployment topology. The conditional database update and reread handle a common concurrent-rotation race, but this branch has not yet passed a live concurrency test.
 
