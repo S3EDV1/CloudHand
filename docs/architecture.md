@@ -1,8 +1,8 @@
-# CloudHand architecture
+# MouseClick architecture
 
 ## Product boundary
 
-CloudHand controls a cloud-hosted Linux environment. It must never silently attach to, inspect, or control the user's personal computer.
+MouseClick controls a cloud-hosted Linux environment. It must never silently attach to, inspect, or control the user's personal computer.
 
 ## Target architecture
 
@@ -11,7 +11,7 @@ AI assistant / MCP host
         |
         | MCP stdio (initial) / authenticated remote transport (later)
         v
-CloudHand MCP server
+MouseClick MCP server
         |
         +-- Browser engine: Playwright + Chromium
         |
@@ -35,7 +35,7 @@ CloudHand MCP server
 - Basic HTTP(S)-only URL validation and blocking of common private/local IPv4 destinations.
 - Type checking, unit tests, and GitHub Actions CI.
 
-### Phase 1 — Visible browser session
+### Phase 1 — Visible browser session (experimental prototype implemented)
 
 - Add a Codespaces-compatible graphical display.
 - Run Chromium in headed mode on the virtual display.
