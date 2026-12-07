@@ -20,7 +20,6 @@ test("normalizes WebMCP tools while preserving the active page origin", () => {
     description: "Read order status",
     origin: "https://example.com",
     inputSchema: { type: "object", properties: { id: { type: "string" } } },
-    outputSchema: undefined,
     annotations: { readOnlyHint: true, consequentialHint: false, untrustedContentHint: true, debugging: false },
   }]);
 });
