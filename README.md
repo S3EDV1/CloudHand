@@ -4,7 +4,7 @@
 
 MouseClick is a self-hostable cloud computer that AI assistants can control through the Model Context Protocol (MCP). It is designed to run in a separate Linux workspace with a real browser, screen visibility, mouse, keyboard, and persistent workspace. It does **not** control your personal computer.
 
-> **Status: experimental, not production-ready.** The existing prototype includes browser automation, virtual-desktop controls, GitHub App authentication, account-scoped Codespaces APIs, a portable Node.js control plane, and a multilingual dashboard in the open PR stack. PR #17 is the replacement architecture track: it migrates the MCP server layer to Prefect's official FastMCP TypeScript framework and is intentionally a draft. Per-workspace runtime and shared-membership isolation primitives are now implemented in the redesign branch. Production Codespace/display provisioning, database-backed role authorization, per-user MCP credentials, authenticated live viewer, evidence history, live OAuth/Codespaces validation, and production security review are still incomplete.
+> **Status: experimental, not production-ready.** The existing prototype includes browser automation, virtual-desktop controls, GitHub App authentication, account-scoped Codespaces APIs, a portable Node.js control plane, and a multilingual dashboard in the open PR stack. PR #17 is the replacement architecture track: it migrates the MCP server layer to Prefect's official FastMCP TypeScript framework and is intentionally a draft. Per-user runtime isolation primitives are now implemented in the redesign branch. Each signed-in user must have private workspaces and Codespaces owned by their linked GitHub account. Shared projects, teams, memberships, and cross-user workspace access are out of scope. Production Codespace/display provisioning, per-user MCP credential issuance, authenticated live viewer, evidence history, live OAuth/Codespaces validation, and production security review are still incomplete.
 
 ## Non-negotiable constraints
 
@@ -14,7 +14,7 @@ MouseClick is a self-hostable cloud computer that AI assistants can control thro
 - Each user's GitHub account owns and pays for their own Codespaces usage, subject to GitHub's quotas and billing rules.
 - Multi-tenant access is denied by default. Authentication and authorization are separate checks.
 - No public multi-user deployment until tenant isolation, browser network restrictions, viewer authentication, and cross-user tests are complete.
-- MCP tools distinguish `read` from `control`: viewer access should be read-only, while editor-level roles may control the workspace. The production database-backed role authorizer is not wired yet.
+- Every authenticated runtime is scoped to the signed-in user and workspace. Users cannot share or resolve another user's runtime.
 
 ## Requirements
 
@@ -52,7 +52,7 @@ The MCP server currently runs over stdio by default. An optional authenticated S
    ```
 5. Configure the MCP client with `https://YOUR-CODESPACE-8788-URL/mcp` and the bearer token. Keep the Codespaces port visibility set to **Private**.
 
-The preview validates the bearer token and expiry, exact Host, optional exact Origin, a 1 MiB request-body cap, and a 120-request-per-minute per-process limit. The token is manually configured in the Codespace environment; the dashboard does not yet issue, list, rotate, or revoke MCP tokens. It is not a replacement for the planned project/team authorization model. Do not put the token in Git, screenshots, issue comments, or logs. Restart with a new token when it expires.
+The preview validates the bearer token and expiry, exact Host, optional exact Origin, a 1 MiB request-body cap, and a 120-request-per-minute per-process limit. The token is manually configured in the Codespace environment; the dashboard does not yet issue, list, rotate, or revoke MCP tokens. The token is a private preview credential, not a production per-user credential issuer. Do not put the token in Git, screenshots, issue comments, or logs. Restart with a new token when it expires.
 
 The MCP server currently runs over stdio:
 
@@ -176,7 +176,7 @@ MouseClick will not enable paid billing or ask users to add a payment method. Co
 
 ## Security
 
-Read [SECURITY.md](SECURITY.md) before exposing any service publicly. Never put passwords, tokens, cookies, or private data in Git. The current URL policy is defense in depth, not a complete defense against DNS rebinding, private DNS answers, browser vulnerabilities, malicious pages, or prompt injection. The prototype is not ready for untrusted multi-user hosting.
+Read [SECURITY.md](SECURITY.md) before exposing any service publicly. Never put passwords, tokens, cookies, or private data in Git. The current URL policy is defense in depth, not a complete defense against DNS rebinding, private DNS answers, browser vulnerabilities, malicious pages, or prompt injection. The prototype is not ready for public hosting until per-user isolation, browser network restrictions, and viewer authentication are verified.
 
 ## License
 
