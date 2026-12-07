@@ -93,10 +93,24 @@
       },
     ];
 
+    const registrations = [];
     for (const tool of tools) {
-      Promise.resolve(modelContext.registerTool(tool, { signal: controller.signal })).catch((error) => {
+      try {
+        const registration = modelContext.registerTool(tool, { signal: controller.signal });
+        registrations.push(Promise.resolve(registration).catch((error) => {
+          if (!controller.signal.aborted) console.warn("MouseClick WebMCP tool registration failed:", error);
+        }));
+      } catch (error) {
         if (!controller.signal.aborted) console.warn("MouseClick WebMCP tool registration failed:", error);
-      });
+      }
+    }
+
+    if (typeof modelContext.waitForToolsUntil === "function") {
+      try {
+        modelContext.waitForToolsUntil(Promise.all(registrations));
+      } catch (error) {
+        if (!controller.signal.aborted) console.warn("MouseClick WebMCP readiness signal failed:", error);
+      }
     }
   }
 
