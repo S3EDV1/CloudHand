@@ -55,6 +55,16 @@ test("FastMCP server registers the complete browser and desktop tool contract", 
   }
 });
 
+test("request-scoped runtime resolution cannot be configured without FastMCP authentication", () => {
+  const runtime = {
+    identity: { workspaceId: "workspace-1" },
+  } as unknown as WorkspaceRuntime;
+  assert.throws(
+    () => createMouseClickServer({ resolveRuntime: () => runtime }),
+    /requires FastMCP authentication/i,
+  );
+});
+
 test("MCP tool calls resolve one shared workspace runtime for authorized members", async () => {
   const seenUsers: string[] = [];
   const sharedRuntime = {
