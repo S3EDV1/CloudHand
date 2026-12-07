@@ -1,0 +1,27 @@
+{
+  "name": "CloudHand",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "forwardPorts": [6080],
+  "portsAttributes": {
+    "6080": {
+      "label": "CloudHand remote desktop (planned)",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    }
+  },
+  "postCreateCommand": "npm install && npx playwright install chromium",
+  "remoteUser": "node",
+  "containerEnv": {
+    "CLOUDHAND_HEADLESS": "true"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "dbaeumer.vscode-eslint",
+        "ms-playwright.playwright"
+      ]
+    }
+  }
+}
