@@ -240,7 +240,7 @@ test("Node HTTP adapter lists real MouseClick tools over authenticated MCP", { t
       request.end(requestBody);
     });
     assert.equal(response.statusCode, 200);
-    const resultPayload = JSON.parse(response.body);
+    const resultPayload = JSON.parse(response.body) as { result: { tools: Array<{ name: string }> } };
     assert.ok(resultPayload.result.tools.some((tool) => tool.name === "desktop_observe"));
   } finally {
     if (app) await app.close();
