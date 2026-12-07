@@ -81,7 +81,7 @@ server.registerTool(
   "browser_screenshot",
   {
     description: "Capture the visible browser viewport as a PNG image.",
-    inputSchema: {},
+    inputSchema: z.object({}),
   },
   async () => {
     const screenshot = await captureScreenshot();
@@ -99,7 +99,7 @@ server.registerTool(
   "browser_close",
   {
     description: "Close the isolated browser and release its resources.",
-    inputSchema: {},
+    inputSchema: z.object({}),
   },
   async () => {
     await closeBrowser();
