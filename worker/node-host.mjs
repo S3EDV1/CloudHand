@@ -28,12 +28,15 @@ function createD1CompatibleDatabase(database) {
           return statement.get(...values) ?? null;
         },
         async run() {
-          const results = statement.all(...values);
-          const metadata = database.prepare("SELECT changes() AS changes").get();
+          if (/^\\s*SELECT\\b/i.test(query)) {
+            const results = statement.all(...values);
+            return { results, success: true, meta: { changes: 0 } };
+          }
+          const result = statement.run(...values);
           return {
-            results,
+            results: [],
             success: true,
-            meta: { changes: Number(metadata?.changes ?? 0) },
+            meta: { changes: Number(result.changes) },
           };
         },
       };
