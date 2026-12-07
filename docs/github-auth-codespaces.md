@@ -70,7 +70,7 @@ Users must use their own linked GitHub accounts and stay within their own Codesp
 - Audit-event retention/export policy and cleanup; individual-session revocation and audit records for session revocation are not implemented.
 - Codespaces status polling and persistent workspace records.
 - Authenticated remote MCP transport with short-lived workspace-scoped credentials, per-workspace process/resource isolation, origin checks, rate limits, and cross-tenant tests. Do not expose the stdio MCP server over HTTP as-is.
-- Team/project sharing authorization and manager-defined roles.
+- Shared projects, teams, memberships, invitations, and role-based access are out of scope. Every workspace remains private to its owning MouseClick user.
 - Authenticated live desktop viewer, evidence timeline, and tested Codespaces desktop lifecycle.
 - Production deployment, operational monitoring, backup/restore, and recovery procedures.
 
