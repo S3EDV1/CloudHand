@@ -41,7 +41,10 @@ export class WorkspaceRuntime {
       return this.resolvedDisplay;
     };
     this.queue = new OperationQueue();
-    this.browser = new BrowserSession(this.queue, options.browser);
+    this.browser = new BrowserSession(this.queue, {
+      ...options.browser,
+      display: this.displayProvider,
+    });
     this.desktop = new DesktopSession(this.queue, {
       ...options.desktop,
       display: this.displayProvider,
