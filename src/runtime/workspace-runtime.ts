@@ -9,7 +9,7 @@ export interface WorkspaceRuntimeIdentity {
 
 export interface WorkspaceRuntimeOptions extends WorkspaceRuntimeIdentity {
   display?: string | (() => string | undefined);
-  browser?: BrowserSessionOptions;
+  browser?: Omit<BrowserSessionOptions, "display">;
   desktop?: Omit<DesktopSessionOptions, "display">;
 }
 
@@ -30,11 +30,11 @@ export class WorkspaceRuntime {
     this.queue = new OperationQueue();
     this.browser = new BrowserSession(this.queue, {
       ...options.browser,
-      display: options.browser?.display ?? options.display,
+      display: options.display,
     });
     this.desktop = new DesktopSession(this.queue, {
       ...options.desktop,
-      display: options.desktop?.display ?? options.display,
+      display: options.display,
     });
   }
 
