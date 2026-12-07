@@ -1,20 +1,24 @@
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { validateBrowserUrl } from "../security/url-policy.js";
 
 let browser: Browser | undefined;
+let context: BrowserContext | undefined;
 let page: Page | undefined;
+let pageInitialization: Promise<Page> | undefined;
 
-async function getPage(): Promise<Page> {
+async function createPage(): Promise<Page> {
   if (!browser || !browser.isConnected()) {
     browser = await chromium.launch({
       headless: process.env.CLOUDHAND_HEADLESS !== "false",
       args: ["--no-sandbox", "--disable-dev-shm-usage"],
     });
+    context = undefined;
     page = undefined;
   }
 
-  if (!page || page.isClosed()) {
-    const context = await browser.newContext({
+  if (!context) {
+    const activeBrowser = browser;
+    context = await activeBrowser.newContext({
       viewport: { width: 1365, height: 900 },
       acceptDownloads: false,
     });
@@ -27,11 +31,23 @@ async function getPage(): Promise<Page> {
       }
       await route.continue();
     });
+  }
+
+  if (!page || page.isClosed()) {
     page = await context.newPage();
     page.setDefaultTimeout(10_000);
   }
 
   return page;
+}
+
+async function getPage(): Promise<Page> {
+  const pending = pageInitialization ?? (pageInitialization = createPage());
+  try {
+    return await pending;
+  } finally {
+    if (pageInitialization === pending) pageInitialization = undefined;
+  }
 }
 
 export async function openPage(input: string): Promise<string> {
@@ -70,7 +86,13 @@ export async function captureScreenshot(): Promise<Buffer> {
 }
 
 export async function closeBrowser(): Promise<void> {
-  if (browser?.isConnected()) await browser.close();
+  const pending = pageInitialization;
+  if (pending) await pending.catch(() => undefined);
+
+  const activeBrowser = browser;
   browser = undefined;
+  context = undefined;
   page = undefined;
+
+  if (activeBrowser?.isConnected()) await activeBrowser.close();
 }
