@@ -1,0 +1,12 @@
+name = "mouseclick-control-plane"
+main = "src/index.ts"
+compatibility_date = "2026-12-07"
+
+[vars]
+APP_BASE_URL = "https://REPLACE_WITH_YOUR_MOUSECLICK_DOMAIN"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mouseclick-auth"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"

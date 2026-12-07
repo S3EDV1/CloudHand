@@ -5,19 +5,26 @@
   "description": "MouseClick cloud computer control MCP server.",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=24.15.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "dev": "tsx watch src/index.ts",
-    "test": "tsx --test --test-concurrency=1 src/**/*.test.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "test": "node scripts/run-tests.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build:control-plane": "tsc -p worker/node-tsconfig.json",
+    "start:control-plane": "node worker/node-host.mjs",
+    "test:control-plane": "node --test worker/node-host.test.mjs",
+    "start:http": "node dist/http.js"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "^2.0.0",
+    "@prefecthq/fastmcp-ts": "1.9.1",
     "playwright": "^1.56.0",
-    "zod": "^4.1.12"
+    "zod": "^4.1.12",
+    "agents": "0.35.0",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@cloudflare/workers-oauth-provider": "1.4.0"
   },
   "devDependencies": {
     "@types/node": "^22.15.30",

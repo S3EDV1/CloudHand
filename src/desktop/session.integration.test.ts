@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { execFile as execFileCallback, spawn } from "node:child_process";
 import { promisify } from "node:util";
-import test from "node:test";
-import {
-  captureDesktopScreenshot,
-  clickMouse,
-  getDesktopSize,
-  moveMouse,
-  pressDesktopKey,
-} from "./session.js";
+import { after, test } from "node:test";
+import { DesktopSession } from "./desktop-session.js";
+import { OperationQueue } from "../shared/operation-queue.js";
+
+const queue = new OperationQueue();
+const desktop = new DesktopSession(queue, { display: () => process.env.DISPLAY });
+after(async () => queue.close());
 
 const execFile = promisify(execFileCallback);
 const hasDisplay = Boolean(process.env.DISPLAY);
@@ -61,8 +60,8 @@ async function waitForExit(
 }
 
 test("desktop pointer commands execute against X11", { skip: !hasDisplay }, async () => {
-  assert.equal(await moveMouse(42, 57), "Mouse moved to 42,57.");
-  assert.equal(await clickMouse(1), "Clicked mouse button 1.");
+  assert.equal(await desktop.moveMouse(42, 57), "Mouse moved to 42,57.");
+  assert.equal(await desktop.clickMouse(1), "Clicked mouse button 1.");
 });
 
 test("desktop keyboard input activates a real X11 dialog", { skip: !hasDisplay }, async () => {
@@ -71,7 +70,7 @@ test("desktop keyboard input activates a real X11 dialog", { skip: !hasDisplay }
   try {
     const window = await waitForWindow(title);
     await execFile("xdotool", ["windowfocus", "--sync", window.id]);
-    await pressDesktopKey("Return");
+    await desktop.pressDesktopKey("Return");
     assert.equal(await waitForExit(dialog.exited), 0);
   } finally {
     if (dialog.child.exitCode === null) dialog.child.kill();
@@ -81,12 +80,12 @@ test("desktop keyboard input activates a real X11 dialog", { skip: !hasDisplay }
 test("desktop pointer and screenshot work when a virtual display is available", {
   skip: !hasDisplay,
 }, async () => {
-  const size = await getDesktopSize();
+  const size = await desktop.getDesktopSize();
   assert.ok(size.width > 0);
   assert.ok(size.height > 0);
 
-  await moveMouse(10, 10);
-  const image = await captureDesktopScreenshot();
+  await desktop.moveMouse(10, 10);
+  const image = await desktop.captureDesktopScreenshot();
   assert.ok(image.length > 100);
   assert.deepEqual([...image.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
 });
