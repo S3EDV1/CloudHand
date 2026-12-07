@@ -98,7 +98,7 @@ WebMCP complements FastMCP; it does not replace the MCP server, remote MCP trans
 
 - The dashboard may register a deliberately small set of page tools through `document.modelContext.registerTool()` after the user is authenticated and the backend is in live mode.
 - Dashboard tools are scoped to the signed-in MouseClick user and that user's private workspaces. They must call the same server-side ownership policy as the dashboard API; browser-side checks are not security.
-- First release exposes read-only discovery/status operations only. No GitHub account linking, Codespaces create/start/stop, token issuance/revocation, role changes, or destructive actions are exposed until a trusted user-confirmation flow is implemented and tested.
+- First release exposes read-only discovery/status operations only. No GitHub account linking, Codespaces create/start/stop, token issuance/revocation, or destructive actions are exposed until a trusted user-confirmation flow is implemented and tested.
 - Do not expose demo/sample data as real tools. Registration is removed or disabled when the user signs out or authorization context changes.
 - The dashboard is plain HTML/JavaScript; do not add React WebMCP hooks or an MCP bridge that duplicates FastMCP.
 
