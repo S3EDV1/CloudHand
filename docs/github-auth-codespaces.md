@@ -10,6 +10,7 @@ Create one GitHub App for MouseClick and enable the user authorization (OAuth) f
 
 The Worker routes are:
 
+- `GET /healthz`: return `{ "status": "ok" }` for health checks.
 - `GET /auth/github/start`: start a MouseClick login.
 - `GET /auth/github/start?mode=link`: start linking another GitHub identity; requires a current MouseClick session.
 - `GET /auth/github/callback`: validate state and browser binding, consume the transaction once, exchange the code server-side, verify the GitHub profile, then create/login or link the account.
