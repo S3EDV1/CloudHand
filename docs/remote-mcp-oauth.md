@@ -20,6 +20,8 @@ The Agents SDK 0.35.0 peer dependency expects MCP server SDK 2.4.0. The Worker u
 5. The authorization grant stores only the verified MouseClick user ID in encrypted OAuth props.
 6. Every MCP request is authenticated by OAuth Provider. The tool server derives the user ID from verified `ctx.props`; it never accepts a user ID as a tool argument.
 
+The baseline permission is `mcp:read`, so read-only clients can list linked accounts and Codespaces without receiving write access. `codespace_start` checks for `mcp:write` and returns a clear permission error when it is absent; the user must reconnect and approve that additional scope before starting Codespaces.
+
 If the browser is not already signed into MouseClick, the consent endpoint asks the user to sign into the dashboard and reconnect the MCP client. A seamless login return to the pending consent request is not implemented yet.
 
 ## Exposed tools
