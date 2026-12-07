@@ -43,12 +43,11 @@ CloudHand MCP server
 - Keep the VNC service bound to loopback and require a non-empty password.
 - Verify that browser automation and the human viewer control the same browser window.
 
-### Phase 2 — Desktop control
+### Phase 2 — Desktop control (initial tools implemented)
 
-- Add narrowly scoped tools for pointer movement, click, scroll, keyboard input, and desktop screenshots.
-- Avoid an unrestricted shell-execution MCP tool.
-- Add explicit confirmation hooks for destructive or externally consequential actions.
-- Add timeouts, rate limits, and a global stop mechanism.
+- Implemented tools for pointer movement, left/middle/right click, bounded scrolling, text input, key presses, screen dimensions, and full desktop screenshots.
+- Uses fixed executable names and argument arrays; there is no shell interpolation or unrestricted shell-execution MCP tool.
+- Still required: explicit confirmation hooks for destructive or externally consequential actions, rate limits, and a global stop mechanism.
 
 ### Phase 3 — Persistence and recovery
 
