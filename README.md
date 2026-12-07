@@ -4,7 +4,7 @@
 
 MouseClick is a self-hostable cloud computer that AI assistants can control through the Model Context Protocol (MCP). It is designed to run in a separate Linux workspace with a real browser, screen visibility, mouse, keyboard, and persistent workspace. It does **not** control your personal computer.
 
-> **Status: experimental, not production-ready.** The existing prototype includes browser automation, virtual-desktop controls, GitHub App authentication, account-scoped Codespaces APIs, a portable Node.js control plane, and a multilingual dashboard in the open PR stack. PR #17 is the replacement architecture track: it migrates the MCP server layer to Prefect's official FastMCP TypeScript framework and is intentionally a draft. Authenticated remote MCP, workspace-level runtime isolation, team roles, authenticated live viewer, evidence history, live OAuth/Codespaces validation, and production security review are still incomplete.
+> **Status: experimental, not production-ready.** The existing prototype includes browser automation, virtual-desktop controls, GitHub App authentication, account-scoped Codespaces APIs, a portable Node.js control plane, and a multilingual dashboard in the open PR stack. PR #17 is the replacement architecture track: it migrates the MCP server layer to Prefect's official FastMCP TypeScript framework and is intentionally a draft. Per-workspace runtime and shared-membership isolation primitives are now implemented in the redesign branch. Production Codespace/display provisioning, database-backed role authorization, per-user MCP credentials, authenticated live viewer, evidence history, live OAuth/Codespaces validation, and production security review are still incomplete.
 
 ## Non-negotiable constraints
 
