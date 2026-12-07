@@ -25,6 +25,8 @@ Configure the Vercel project with:
 
 The dashboard uses plain HTML, CSS, and browser JavaScript. It adds no npm dependencies and requires no build step.
 
+The layout adapts across desktop, tablet, and phone widths. On tablet and phone, the sidebar becomes an accessible slide-in menu and workspace rows become compact cards instead of forcing a wide horizontally-scrolling table. Touch controls use larger hit areas, and the create dialog respects mobile safe areas.
+
 ## Backend integration
 
 The dashboard calls the existing same-origin endpoints:
