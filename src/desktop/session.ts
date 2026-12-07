@@ -2,11 +2,12 @@ import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { withOperationLock } from "../shared/operation-lock.js";
 
 function requireDisplay(): string {
   const display = process.env.DISPLAY;
   if (!display) {
-    throw new Error("DISPLAY is not set. Start CloudHand's virtual desktop first.");
+    throw new Error("DISPLAY is not set. Start MouseClick's virtual desktop first.");
   }
   return display;
 }
@@ -55,58 +56,70 @@ export async function moveMouse(x: number, y: number): Promise<string> {
   if (!Number.isInteger(x) || !Number.isInteger(y)) {
     throw new Error("Mouse coordinates must be integers.");
   }
-  const size = await getScreenSize();
-  if (x < 0 || y < 0 || x >= size.width || y >= size.height) {
-    throw new Error(`Coordinates must be within the desktop bounds (0.. ${size.width - 1}, 0.. ${size.height - 1}).`);
-  }
-  await run("xdotool", ["mousemove", "--sync", String(x), String(y)]);
-  return `Mouse moved to ${x},${y}.`;
+  return withOperationLock(async () => {
+    const size = await getScreenSize();
+    if (x < 0 || y < 0 || x >= size.width || y >= size.height) {
+      throw new Error(`Coordinates must be within the desktop bounds (0.. ${size.width - 1}, 0.. ${size.height - 1}).`);
+    }
+    await run("xdotool", ["mousemove", "--sync", String(x), String(y)]);
+    return `Mouse moved to ${x},${y}.`;
+  });
 }
 
 export async function clickMouse(button: number): Promise<string> {
   if (!Number.isInteger(button) || button < 1 || button > 3) {
     throw new Error("Mouse button must be 1 (left), 2 (middle), or 3 (right).");
   }
-  await run("xdotool", ["click", String(button)]);
-  return `Clicked mouse button ${button}.`;
+  return withOperationLock(async () => {
+    await run("xdotool", ["click", String(button)]);
+    return `Clicked mouse button ${button}.`;
+  });
 }
 
 export async function scrollMouse(direction: "up" | "down", steps: number): Promise<string> {
   if (!Number.isInteger(steps) || steps < 1 || steps > 20) {
     throw new Error("Scroll steps must be an integer from 1 to 20.");
   }
-  const button = direction === "up" ? "4" : "5";
-  await run("xdotool", ["click", "--repeat", String(steps), "--delay", "60", button]);
-  return `Scrolled ${direction} by ${steps} step(s).`;
+  return withOperationLock(async () => {
+    const button = direction === "up" ? "4" : "5";
+    await run("xdotool", ["click", "--repeat", String(steps), "--delay", "60", button]);
+    return `Scrolled ${direction} by ${steps} step(s).`;
+  });
 }
 
 export async function typeDesktopText(text: string): Promise<string> {
   if (text.length > 4_000) {
     throw new Error("Desktop text is limited to 4,000 characters per action.");
   }
-  await run("xdotool", ["type", "--clearmodifiers", "--delay", "1", "--", text]);
-  return `Typed ${text.length} character(s).`;
+  return withOperationLock(async () => {
+    await run("xdotool", ["type", "--clearmodifiers", "--delay", "1", "--", text]);
+    return `Typed ${text.length} character(s).`;
+  });
 }
 
 export async function pressDesktopKey(key: string): Promise<string> {
   if (!/^[A-Za-z0-9_+.-]{1,40}$/.test(key)) {
     throw new Error("Key must be a valid xdotool key name or shortcut such as CTRL+L or Return.");
   }
-  await run("xdotool", ["key", "--clearmodifiers", key]);
-  return `Pressed key: ${key}.`;
+  return withOperationLock(async () => {
+    await run("xdotool", ["key", "--clearmodifiers", key]);
+    return `Pressed key: ${key}.`;
+  });
 }
 
 export async function captureDesktopScreenshot(): Promise<Buffer> {
-  const directory = await mkdtemp(join(tmpdir(), "cloudhand-screen-"));
-  const path = join(directory, "desktop.png");
-  try {
-    await run("scrot", ["-o", path]);
-    return await readFile(path);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
+  return withOperationLock(async () => {
+    const directory = await mkdtemp(join(tmpdir(), "mouseclick-screen-"));
+    const path = join(directory, "desktop.png");
+    try {
+      await run("scrot", ["-o", path]);
+      return await readFile(path);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
 }
 
 export async function getDesktopSize(): Promise<{ width: number; height: number }> {
-  return getScreenSize();
+  return withOperationLock(getScreenSize);
 }
