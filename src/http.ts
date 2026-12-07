@@ -110,8 +110,10 @@ export async function createAuthenticatedMcpHandler(
         return new Response("Method not allowed.", { status: 405, headers: { Allow: "GET, POST, DELETE" } });
       }
 
-      const host = request.headers.get("host")?.toLowerCase();
-      if (!host || host !== options.allowedHost.toLowerCase()) {
+      const requestHost = request.headers.get("host");
+      const host = (requestHost === null ? url.host : requestHost).toLowerCase();
+      if (!host || host !== options.allowedHost.toLowerCase() ||
+          url.host.toLowerCase() !== options.allowedHost.toLowerCase()) {
         return new Response("Forbidden host.", { status: 403 });
       }
       const origin = request.headers.get("origin");
