@@ -153,3 +153,7 @@ A public multi-user beta is blocked until:
 - No bypass of GitHub usage limits by account rotation.
 - No public multi-user launch while the current single-session prototype remains unisolated.
 - No claim of ChatGPT Free compatibility unless the relevant client officially supports the required remote MCP connection flow.
+
+## Current progress: GitHub auth and Codespaces integration foundation
+
+A feature branch is implementing the first backend building blocks for the next delivery stage: GitHub App OAuth with PKCE/state helpers and a Codespaces client that acts only with the explicitly selected account's user access token. This does not complete browser login, account linking, token persistence/encryption, Worker routes, D1, repository selection, or the dashboard. The branch must pass CI and review before it is considered integrated. See [docs/github-auth-codespaces.md](github-auth-codespaces.md).
