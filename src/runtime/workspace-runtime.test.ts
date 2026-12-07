@@ -173,6 +173,43 @@ test("closed workspace runtime is recreated instead of reused", async () => {
   await registry.closeAll();
 });
 
+test("registry blocks replacement until the previous workspace display has fully closed", async () => {
+  let releaseCleanup!: () => void;
+  let markCleanupStarted!: () => void;
+  const cleanupGate = new Promise<void>((resolve) => { releaseCleanup = resolve; });
+  const cleanupStarted = new Promise<void>((resolve) => { markCleanupStarted = resolve; });
+  let factoryCalls = 0;
+  const registry = new WorkspaceRuntimeRegistry({
+    createRuntime: (identity) => {
+      factoryCalls += 1;
+      return new WorkspaceRuntime({
+        ...identity,
+        display: ":700",
+        closeDisplay: async () => {
+          markCleanupStarted();
+          await cleanupGate;
+        },
+      });
+    },
+  });
+
+  const first = registry.getOrCreate({ workspaceId: "workspace-race" });
+  const closing = registry.close({ workspaceId: "workspace-race" });
+  await cleanupStarted;
+  assert.throws(
+    () => registry.getOrCreate({ workspaceId: "workspace-race" }),
+    /runtime is closing/i,
+  );
+  assert.equal(registry.activeCount, 1);
+
+  releaseCleanup();
+  assert.equal(await closing, true);
+  const replacement = registry.getOrCreate({ workspaceId: "workspace-race" });
+  assert.notEqual(first, replacement);
+  assert.equal(factoryCalls, 2);
+  await registry.closeAll();
+});
+
 test("runtime rejects blank workspace identities and registry rejects mismatched factory identity", async () => {
   assert.throws(() => new WorkspaceRuntime({ workspaceId: " ", display: ":test" }), /workspaceId/i);
 
