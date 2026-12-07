@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FastMCP, type TokenVerifier } from "@prefecthq/fastmcp-ts/server";
 import { createMouseClickServer } from "./server.js";
+import { WorkspaceRuntime } from "./runtime/workspace-runtime.js";
 
 const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 const DEFAULT_REQUESTS_PER_MINUTE = 120;
@@ -28,7 +29,8 @@ export interface AuthenticatedMcpHandlerOptions {
   maxBodyBytes?: number;
   maxRequestsPerMinute?: number;
   now?: () => number;
-  serverFactory?: (verifier: TokenVerifier) => FastMCP;
+  runtime?: WorkspaceRuntime;
+  serverFactory?: (verifier: TokenVerifier, runtime: WorkspaceRuntime) => FastMCP;
 }
 
 export interface AuthenticatedMcpHandler {
@@ -124,7 +126,11 @@ export async function createAuthenticatedMcpHandler(
       };
     },
   };
-  const server = options.serverFactory?.(verifier) ?? createMouseClickServer({ auth: verifier });
+  const runtime = options.runtime ?? new WorkspaceRuntime({
+    userId: "local-preview",
+    workspaceId: "single-workspace-preview",
+  });
+  const server = options.serverFactory?.(verifier, runtime) ?? createMouseClickServer({ auth: verifier, runtime });
   let windowStart = Math.floor(now() / 60_000);
   let requestCount = 0;
 
@@ -188,8 +194,12 @@ export async function createAuthenticatedMcpHandler(
       }
       return server.fetch(boundedRequest);
     },
-    close() {
-      return server.close();
+    async close() {
+      try {
+        await server.close();
+      } finally {
+        await runtime.close();
+      }
     },
   };
 }
