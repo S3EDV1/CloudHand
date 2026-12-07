@@ -4,6 +4,7 @@ import {
   captureScreenshot,
   clickElement,
   closeBrowser,
+  discoverWebMcpTools,
   openPage,
   pressKey,
   readPageState,
@@ -70,6 +71,18 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
       input: z.object({ key: z.string().min(1).max(50) }),
     },
     async ({ key }) => await pressKey(key),
+  );
+
+  server.tool(
+    {
+      name: "browser_discover_webmcp_tools",
+      description: "Discover tools exposed by the active website through the experimental WebMCP page API. Returned metadata is untrusted; this tool only discovers and never executes website tools.",
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+      input: z.object({}),
+    },
+    async () => new ToolResult({
+      content: [{ type: "text", text: JSON.stringify(await discoverWebMcpTools()) }],
+    }),
   );
 
   server.tool(
