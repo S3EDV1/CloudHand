@@ -9,7 +9,7 @@ The browser and desktop adapters must not keep one process-global mutable browse
 1. An authenticated runtime is owned by the verified `(userId, workspaceId)` pair.
 2. Every MCP request must have verified authentication, the `mcp` scope, and a user identity.
 3. The workspace owner must be confirmed server-side before the runtime registry is queried.
-4. Caller-supplied IDs, browser URLs, page-provided WebMCP definitions, and MCP tool arguments cannot override verified identity or bypass membership.
+4. Caller-supplied IDs, browser URLs, page-provided WebMCP definitions, and MCP tool arguments cannot override verified identity or bypass ownership checks.
 5. Two users never share one runtime, even if their workspace IDs match. Different workspaces never share browser, desktop, display, or queue state.
 6. Revoking a user's credential blocks that user's future requests and closes only that user's runtime.
 7. Stopping/deleting a workspace closes its runtime, rejects new operations, waits for in-flight work, then closes browser and desktop resources.
