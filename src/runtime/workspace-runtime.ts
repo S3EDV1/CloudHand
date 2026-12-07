@@ -8,7 +8,7 @@ export interface WorkspaceRuntimeIdentity {
 
 export interface WorkspaceRuntimeOptions extends WorkspaceRuntimeIdentity {
   display: string | (() => string | undefined);
-  browser?: BrowserSessionOptions;
+  browser?: Omit<BrowserSessionOptions, "display">;
   desktop?: Omit<DesktopSessionOptions, "display">;
 }
 
