@@ -413,7 +413,7 @@ test("GitHub OAuth callback creates a session with an opaque session identifier"
       now,
     );
 
-    const callback = await fetch(
+    const callback = await originalFetch(
       `${baseUrl}/auth/github/callback?state=${encodeURIComponent(state)}&code=test-authorization-code`,
       {
         redirect: "manual",
@@ -438,7 +438,7 @@ test("GitHub OAuth callback creates a session with an opaque session identifier"
     ).get(tokenHash);
     assert.match(identifier?.session_id ?? "", /^[a-f0-9]{32}$/);
 
-    const listed = await fetch(`${baseUrl}/api/sessions`, {
+    const listed = await originalFetch(`${baseUrl}/api/sessions`, {
       headers: { Cookie: `__Host-mouseclick_session=${rawSession}` },
     });
     assert.equal(listed.status, 200);
