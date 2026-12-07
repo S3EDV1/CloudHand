@@ -77,3 +77,73 @@ test("portable Node host rejects unsafe origins and malformed encryption keys be
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test("portable Node host exposes tenant-scoped session and activity controls", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "mouseclick-session-audit-"));
+  const options = testOptions(directory);
+  const app = await createControlPlaneServer(options);
+  let database;
+  try {
+    await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+    const address = app.server.address();
+    assert.ok(address && typeof address === "object");
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+    const currentToken = "current-session-token-123456789";
+    const otherToken = "other-session-token-1234567890";
+    const currentHash = createHash("sha256").update(currentToken).digest("base64url");
+    const otherHash = createHash("sha256").update(otherToken).digest("base64url");
+    const now = Math.floor(Date.now() / 1000);
+
+    database = new DatabaseSync(options.dbPath);
+    database.prepare("INSERT INTO users (id, created_at) VALUES (?, ?)").run("tenant-session-a", new Date().toISOString());
+    database.prepare("INSERT INTO users (id, created_at) VALUES (?, ?)").run("tenant-session-b", new Date().toISOString());
+    database.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+      .run(currentHash, "tenant-session-a", now + 3600, new Date().toISOString());
+    database.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+      .run(otherHash, "tenant-session-a", now + 3600, new Date().toISOString());
+    database.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+      .run("unrelated-session-hash", "tenant-session-b", now + 3600, new Date().toISOString());
+    database.prepare("INSERT INTO audit_events (id, user_id, account_id, action, resource_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run("event-a1", "tenant-session-a", "account-a", "codespace.create", "repo-42", now);
+
+    const headers = { Cookie: `__Host-mouseclick_session=${currentToken}` };
+    const sessionsResponse = await fetch(`${baseUrl}/api/sessions`, { headers });
+    assert.equal(sessionsResponse.status, 200);
+    const sessions = await sessionsResponse.json();
+    assert.equal(sessions.sessions.length, 2);
+    assert.equal(sessions.sessions.filter((session) => session.isCurrent).length, 1);
+    assert.equal(sessions.sessions.some((session) => "token_hash" in session), false);
+
+    const activityResponse = await fetch(`${baseUrl}/api/activity`, { headers });
+    assert.equal(activityResponse.status, 200);
+    const activity = await activityResponse.json();
+    assert.equal(activity.events.length, 1);
+    assert.equal(activity.events[0].action, "codespace.create");
+    assert.equal(activity.events[0].resourceId, "repo-42");
+
+    const denied = await fetch(`${baseUrl}/api/sessions/revoke-others`, {
+      method: "POST",
+      headers: { ...headers, Origin: "https://attacker.example" },
+    });
+    assert.equal(denied.status, 403);
+
+    const revoked = await fetch(`${baseUrl}/api/sessions/revoke-others`, {
+      method: "POST",
+      headers: { ...headers, Origin: "http://localhost:8787" },
+    });
+    assert.equal(revoked.status, 200);
+    assert.deepEqual(await revoked.json(), { revoked: 1 });
+
+    const remaining = await fetch(`${baseUrl}/api/sessions`, { headers });
+    assert.equal((await remaining.json()).sessions.length, 1);
+    const otherTenant = await fetch(`${baseUrl}/api/sessions`, {
+      headers: { Cookie: "__Host-mouseclick_session=other-tenant-session" },
+    });
+    assert.equal(otherTenant.status, 401);
+  } finally {
+    database?.close();
+    await app.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
