@@ -1,13 +1,11 @@
-import { captureDesktopScreenshot, getDesktopSize } from "./session.js";
+import type { DesktopSession } from "./desktop-session.js";
 import { analyzeScreenshot } from "../vision/gemini.js";
 
-type ScreenshotCapture = () => Promise<Buffer>;
-type DesktopSizeReader = () => Promise<{ width: number; height: number }>;
+type DesktopObservationSource = Pick<DesktopSession, "captureDesktopScreenshotAndSize">;
 
 export async function observeDesktop(
+  desktop: DesktopObservationSource,
   question?: string,
-  capture: ScreenshotCapture = captureDesktopScreenshot,
-  readSize: DesktopSizeReader = getDesktopSize,
 ): Promise<{
   screenshot: Buffer;
   capturedAt: string;
@@ -15,9 +13,8 @@ export async function observeDesktop(
   analysis?: string;
   notice?: string;
 }> {
-  const screenshot = await capture();
+  const { screenshot, size } = await desktop.captureDesktopScreenshotAndSize();
   const capturedAt = new Date().toISOString();
-  const size = await readSize();
 
   if (process.env.MOUSECLICK_ENABLE_CLOUD_VISION !== "true") {
     return {
