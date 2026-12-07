@@ -14,6 +14,7 @@ MouseClick is a self-hostable cloud computer that AI assistants can control thro
 - Each user's GitHub account owns and pays for their own Codespaces usage, subject to GitHub's quotas and billing rules.
 - Multi-tenant access is denied by default. Authentication and authorization are separate checks.
 - No public multi-user deployment until tenant isolation, browser network restrictions, viewer authentication, and cross-user tests are complete.
+- MCP tools distinguish `read` from `control`: viewer access should be read-only, while editor-level roles may control the workspace. The production database-backed role authorizer is not wired yet.
 
 ## Requirements
 
