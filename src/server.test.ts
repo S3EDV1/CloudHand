@@ -65,6 +65,57 @@ test("request-scoped runtime resolution cannot be configured without FastMCP aut
   );
 });
 
+test("viewer members can read a workspace but cannot control it", async () => {
+  const sharedRuntime = {
+    identity: { workspaceId: "role-workspace" },
+    browser: {
+      readPageState: async () => ({ url: "https://example.com/", title: "Workspace" }),
+      openPage: async (url: string) => url,
+    },
+    close: async () => undefined,
+  } as unknown as WorkspaceRuntime;
+  const registry = new WorkspaceRuntimeRegistry({ createRuntime: () => sharedRuntime });
+  const roles = new Map([["viewer-1", "viewer"], ["editor-1", "editor"]]);
+  const resolveRuntime = createAuthenticatedRuntimeResolver(
+    registry,
+    async (_context, userId, workspaceId, permission) => {
+      const role = roles.get(userId);
+      if (workspaceId !== "role-workspace" || !role) return false;
+      return permission === "read" || role === "editor";
+    },
+  );
+  const verifier: TokenVerifier = {
+    async verify(token) {
+      return { token, clientId: "test-client", scopes: ["mcp"], claims: {} };
+    },
+  };
+  const server = createMouseClickServer({ auth: verifier, resolveRuntime });
+
+  const callAs = (userId: string, toolName: string, args: Record<string, unknown>) =>
+    server._dispatchTool(toolName, args, {
+      auth: {
+        token: "verified-test-token",
+        scopes: ["mcp"],
+        claims: { userId, workspaceId: "role-workspace" },
+      },
+      requestId: `request-${userId}-${toolName}`,
+    } as unknown as McpContext);
+
+  try {
+    const read = await callAs("viewer-1", "browser_get_state", {});
+    assert.match(JSON.stringify(read), /Workspace/);
+    await assert.rejects(
+      callAs("viewer-1", "browser_open", { url: "https://example.com/" }),
+      /not authorized for this workspace/i,
+    );
+    const edit = await callAs("editor-1", "browser_open", { url: "https://example.com/" });
+    assert.match(JSON.stringify(edit), /https:\/\/example.com/);
+  } finally {
+    await server.close();
+    await registry.closeAll();
+  }
+});
+
 test("MCP tool calls resolve one shared workspace runtime for authorized members", async () => {
   const seenUsers: string[] = [];
   const sharedRuntime = {
