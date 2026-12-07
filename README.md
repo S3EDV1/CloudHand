@@ -32,7 +32,8 @@ The MCP server currently provides:
 | `desktop_scroll` | Scroll up or down |
 | `desktop_type_text` | Type text into the focused desktop application |
 | `desktop_press_key` | Press a key or shortcut |
-| `desktop_screenshot` | Capture the full virtual desktop as an image |\n| `desktop_observe` | Capture the desktop and optionally analyze the image with Gemini vision |
+| `desktop_screenshot` | Capture the full virtual desktop as an image |
+| `desktop_observe` | Capture the desktop and optionally analyze the image with Gemini vision |
 
 The browser is launched headless by default. Set `CLOUDHAND_HEADLESS=false` only when a graphical display is available. The `CLOUDHAND_*` environment variable prefix is retained temporarily for compatibility with existing Codespaces.
 
