@@ -236,6 +236,29 @@ test("registry blocks replacement until the previous workspace display has fully
   await registry.closeAll();
 });
 
+test("registry fails closed when workspace display cleanup fails", async () => {
+  const registry = new WorkspaceRuntimeRegistry({
+    createRuntime: (identity) => new WorkspaceRuntime({
+      ...identity,
+      display: ":701",
+      closeDisplay: async () => { throw new Error("display cleanup failed"); },
+    }),
+  });
+  const runtime = registry.getOrCreate({ workspaceId: "workspace-cleanup-failed" });
+
+  await assert.rejects(
+    registry.close({ workspaceId: "workspace-cleanup-failed" }),
+    /display cleanup failed/i,
+  );
+  assert.equal(runtime.isClosed, false);
+  assert.equal(runtime.isClosing, true);
+  assert.equal(registry.activeCount, 1);
+  assert.throws(
+    () => registry.getOrCreate({ workspaceId: "workspace-cleanup-failed" }),
+    /runtime is closing/i,
+  );
+});
+
 test("runtime rejects blank workspace identities and registry rejects mismatched factory identity", async () => {
   assert.throws(() => new WorkspaceRuntime({ workspaceId: " ", display: ":test" }), /workspaceId/i);
 
