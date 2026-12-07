@@ -29,8 +29,8 @@ Until these exist and are tested together, the HTTP preview must remain private 
 2. Use a server-owned globally unique workspace ID, not a GitHub Codespace name alone, as the runtime registry key.
 3. A runtime factory must assign a unique display and isolated desktop process to each workspace; never fall back to a shared process-wide `DISPLAY` for registry-managed runtimes.
 4. A browser page, URL, WebMCP tool definition, or MCP tool argument cannot select or override the authenticated runtime.
-5. All members of one authorized shared workspace resolve to the same runtime; different workspaces never share one.
-6. Removing one member revokes only that member's access. Stopping/deleting the workspace closes the shared runtime after in-flight operations finish.
+5. Only the same user/workspace pair resolves to the same runtime; different users never share one, even when workspace IDs match.
+6. Revoking a user's credential or stopping/deleting their workspace closes only that user's runtime after in-flight operations finish.
 7. Capacity limits fail closed instead of reusing another workspace's runtime.
 
 ## FastMCP integration
