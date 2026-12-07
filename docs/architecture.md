@@ -7,98 +7,112 @@ MouseClick controls a cloud-hosted Linux environment. It must never silently att
 ## Target architecture
 
 ```text
-Browser / human
-    |
-    | HTTPS + HttpOnly session cookie
-    v
-Cloudflare Worker control plane ---- D1 metadata + encrypted GitHub tokens
-    |
-    | selected user's GitHub App access token
-    v
-GitHub API: repositories + Codespaces
-    |
-    v
-GitHub Codespaces Linux desktop
-    |
-    | authenticated MCP transport (planned)
-    v
 AI assistant / MCP host
+        |
+        | MCP stdio (initial) / authenticated remote transport (later)
+        v
+MouseClick MCP server
+        |
+        +-- Browser engine: Playwright + Chromium
+        |
+        +-- Desktop engine (planned): X11 display + XFCE
+        |       +-- mouse and keyboard adapter
+        |       +-- screen capture
+        |       +-- noVNC viewer for the human
+        |
+        +-- Workspace volume (planned): files and browser profile
+        |
+        +-- Safety policy: destination checks, action boundaries, audit events
 ```
-
-The current stdio MCP server remains a separate prototype. Do not import Node.js modules into the Cloudflare Worker runtime.
 
 ## Delivery phases
 
-### Phase 0 — Repository foundation
+### Phase 0 — Repository foundation (current)
 
 - TypeScript MCP server over stdio.
-- Playwright browser automation and desktop control primitives.
-- Basic URL validation and GitHub Actions CI.
+- Isolated Playwright browser session.
+- Navigation, click, fill, keyboard, state, screenshot, and close tools.
+- Basic HTTP(S)-only URL validation and blocking of common private/local IPv4 destinations.
+- Type checking, unit tests, and GitHub Actions CI.
 
-### Phase 1 — Visible desktop preview (experimental)
+### Phase 1 — Visible browser session (experimental prototype implemented)
 
-- XFCE + Xvfb + x11vnc + noVNC in the Dev Container.
-- VNC binds to loopback and requires a password; Xvfb uses a per-session Xauthority cookie.
-- This is a development preview, not a production authenticated desktop gateway.
+- Implemented in the experimental Dev Container: XFCE + Xvfb + x11vnc + noVNC.
+- The VNC server binds to loopback and requires a password; the forwarded 6080 port is configured as private. Xvfb uses a per-session Xauthority cookie rather than disabling access control.
+- The browser can run headed on the virtual display with `CLOUDHAND_HEADLESS=false`.
+- This is a development preview, not a production desktop gateway. Authentication, per-user isolation, and remote viewer lifecycle management remain unimplemented.
 
-### Phase 2 — Desktop control and visual observation (prototype)
+### Phase 2 — Desktop control and visual observation (prototype tools implemented)
 
-- Mouse, keyboard, scrolling, screen dimensions, and desktop screenshots.
-- `desktop_observe` returns a real PNG and can optionally analyze it with Gemini when cloud vision is explicitly enabled.
-- No persistent evidence timeline or automated before/after action workflow yet.
+- Implemented tools for pointer movement, left/middle/right click, bounded scrolling, text input, key presses, screen dimensions, and full desktop screenshots.
+- Added `desktop_observe`: returns a real desktop PNG and can optionally request a visual description from Gemini when cloud vision is explicitly enabled.
+- The Gemini integration uses the free-tier-listed `gemini-3.1-flash-lite` model, a 5 MiB image cap, a 30-second request timeout, and a 512-token output cap. It does not provide guaranteed free/unlimited quota.
+- Cloud image upload is disabled by default and requires both `GEMINI_API_KEY` and `MOUSECLICK_ENABLE_CLOUD_VISION=true`.
+- The noVNC preview remains a private Codespaces port, not a production authenticated dashboard viewer.
+- Uses fixed executable names and argument arrays; there is no shell interpolation or unrestricted shell-execution MCP tool.
+- Still required: a persistent evidence timeline, automated before/after action orchestration, authenticated dashboard viewer, explicit confirmation hooks for destructive or externally consequential actions, rate limits, and a global stop mechanism.
 
-### Phase 3 — GitHub identity and Codespaces control plane (open PR)
+### Phase 3 — Persistence and recovery
 
-Implemented on the feature branch:
+- Persist workspace files and browser profile intentionally.
+- Document what survives Codespace stop/rebuild and what does not.
+- Add safe restart and cleanup procedures.
+- Do not claim durable storage unless it is tested against Codespaces lifecycle events.
 
+### Phase 4 — Hardening and compatibility
+
+- Harden DNS/IP destination checks against IPv6, DNS rebinding, redirects, and alternate encodings.
+- Add browser-context isolation and download restrictions.
+- Add integration tests against a local fixture site.
+- Document supported MCP hosts and transport modes.
+- Perform dependency and container security reviews.
+
+## Visual observation and evidence (required product capability)
+
+MouseClick must provide both live human viewing and screenshot-based visual understanding. MouseClick observes only the cloud workspace it created for the signed-in user; it must never capture the user's personal device.
+
+### Observation paths
+
+- **Human live view:** the dashboard can display the selected workspace desktop as a live, authenticated stream. The viewer is bound to one user, one workspace, and one short-lived session; it has explicit connect/disconnect controls.
+- **Agent visual input:** the agent can request a fresh desktop frame at any point and receive image bytes plus capture metadata. It can inspect the frame with a vision-capable model when such a model is configured and available.
+- **Evidence capture:** before/after screenshots can be attached to an action or task record, with timestamp, workspace ID, action summary, and outcome. The agent must not claim an action succeeded solely because a tool call returned successfully; it should inspect the resulting state when visual verification is relevant.
+- **User-visible results:** the dashboard should provide a task activity timeline with the actual captured images, and supported MCP clients should receive image content where the host supports it. Do not claim every MCP host can render images.
+
+### Live observation is not continuous model inference
+
+A live desktop stream for the human does not mean sending every video frame to an AI model. To keep latency, bandwidth, and free-tier usage bounded, agent observation should default to on-demand captures and event-triggered sampling (for example after navigation, a click, a dialog, or an error). Any continuous/high-frequency vision mode must be explicit, rate-limited, measurable, and disabled by default unless the user enables it.
+
+### Privacy and safety requirements
+
+- Show a visible observation indicator while the viewer or agent capture is active.
+- Provide immediate pause/stop controls for live viewing and agent observation.
+- Never expose a viewer URL or reusable credential as a long-lived secret; use short-lived, workspace-scoped authorization and revocation.
+- Do not capture or retain screenshots outside the selected cloud workspace.
+- Treat screenshots as potentially sensitive user data: avoid logging image contents, apply access control, and define retention/deletion behavior before public beta.
+- Destructive or externally consequential actions still require policy checks/confirmation; visual observation does not grant extra authority.
+
+## Important platform constraint
+
+GitHub Codespaces is not a permanent VM. It has included monthly compute and storage quotas and automatically stops idle environments. The project therefore treats Codespaces as a free development and short-session host, not as an always-on production server.
+
+## Design decisions
+
+- **Playwright before raw desktop coordinates:** DOM locators are more reliable and testable for web tasks. Desktop coordinates are added only for applications that cannot be controlled through browser semantics.
+- **One browser session per MCP process:** avoids accidental cross-user session sharing in the prototype. Multi-user hosting is out of scope until authentication and isolation are designed.
+- **stdio first:** simplest local MCP transport inside a Codespace. Remote MCP requires a separate authenticated transport and must not be exposed unauthenticated.
+- **No unrestricted shell tool:** command execution would grant far more authority than the requested mouse/browser feature and expands the attack surface significantly.
+## GitHub identity and Codespaces control plane (open feature PR)
+
+The feature branch adds a separate Cloudflare Worker control plane; the Node.js stdio MCP server is not imported into the Worker runtime.
+
+Implemented on the branch:
 - GitHub App user authorization using OAuth state and PKCE S256.
-- Browser-bound OAuth transaction cookies, short-lived single-use transactions, and callback state validation.
+- Per-transaction browser-binding cookies, short-lived one-time transactions, and callback validation.
 - D1 schema for MouseClick users, multiple linked GitHub accounts, OAuth transactions, and sessions.
 - AES-256-GCM encryption of access tokens, refresh tokens, and temporary PKCE verifiers.
 - Hashed opaque session tokens and host-scoped HttpOnly/Secure/SameSite=Lax cookies.
 - Account-scoped repository listing and Codespaces list/create/start/stop/delete routes.
 - Repository access is checked using the selected linked account before a Codespace is created.
-- Delete requires an explicit JSON confirmation.
+- Same-origin checks for mutating requests and explicit confirmation before deleting a Codespace.
 
-Not yet complete: token refresh and revocation, account unlinking, rate limits, audit logs, idempotency, comprehensive cross-tenant integration tests, real deployment configuration, dashboard UI, and remote MCP authentication. The PR is not deployed or production-ready.
-
-### Phase 4 — Dashboard and authenticated viewer
-
-- Build the responsive dashboard after the control-plane APIs are stable.
-- Display linked accounts, repositories, Codespaces, lifecycle state, and usage limits.
-- Add a short-lived workspace-scoped viewer authorization flow.
-- Add activity/evidence timeline with actual before/after screenshots.
-
-### Phase 5 — Workspace persistence and recovery
-
-- Persist workspace files and browser profile intentionally.
-- Document what survives Codespace stop/rebuild and what does not.
-- Add safe restart and cleanup procedures.
-- Do not claim durable storage unless tested against lifecycle events.
-
-### Phase 6 — Hardening and compatibility
-
-- Harden DNS/IP destination checks against IPv6, DNS rebinding, redirects, and alternate encodings.
-- Add browser-context isolation and download restrictions.
-- Add local fixture-site and multi-tenant integration tests.
-- Document supported MCP hosts and transport modes.
-- Perform dependency and container security reviews.
-
-## Visual observation and evidence requirements
-
-- Human live view must be authenticated and bound to one user, workspace, and short-lived session.
-- Agent visual input uses on-demand screenshots and event-triggered sampling by default; continuous vision is explicit and rate-limited.
-- Before/after evidence must include timestamp, workspace ID, action summary, and outcome.
-- Never claim success solely because a tool call returned successfully; inspect the resulting state when visual verification matters.
-- Screenshots are sensitive user data: do not log image contents and define retention/deletion before public beta.
-
-## Platform constraints
-
-GitHub Codespaces is not a permanent VM. It has monthly compute/storage quotas and automatically stops idle environments. Treat it as a user-owned development and short-session host, not as an always-on production server.
-
-## Design decisions
-
-- Playwright DOM operations before raw desktop coordinates where possible.
-- One isolated desktop/browser session per user/workspace; no global process-level session sharing in a multi-tenant service.
-- stdio MCP first for the prototype. Remote MCP requires its own authenticated transport.
-- No unrestricted shell tool in the public control plane.
+Not yet complete: token refresh/revocation, account unlinking, rate limits, audit logs, idempotency, comprehensive cross-tenant integration tests, deployment configuration, dashboard UI, authenticated viewer, and remote MCP authentication. The PR is not deployed or production-ready. Details: [GitHub authentication and Codespaces integration](github-auth-codespaces.md).
