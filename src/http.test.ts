@@ -28,16 +28,20 @@ function initializeRequest(headers = {}) {
       Host: "mcp.example.test",
       Accept: "application/json, text/event-stream",
       "Content-Type": "application/json",
+      "MCP-Protocol-Version": "2026-07-28",
+      "Mcp-Method": "server/discover",
       ...headers,
     },
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
-      method: "initialize",
+      method: "server/discover",
       params: {
-        protocolVersion: "2025-06-18",
-        capabilities: {},
-        clientInfo: { name: "mouseclick-test-client", version: "0.1.0" },
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientCapabilities": {},
+          "io.modelcontextprotocol/clientInfo": { name: "mouseclick-test-client", version: "0.1.0" },
+        },
       },
     }),
   });
@@ -90,7 +94,7 @@ test("remote MCP rejects an Origin outside the configured allowlist", { timeout:
   }
 });
 
-test("remote MCP accepts a valid token and completes MCP initialization", { timeout: 5000 }, async () => {
+test("remote MCP accepts a valid token and completes modern MCP discovery", { timeout: 5000 }, async () => {
   const handler = await createAuthenticatedMcpHandler({ ...options, serverFactory: createTestServer });
   try {
     const response = await handler.fetch(initializeRequest({
@@ -134,7 +138,7 @@ test("remote MCP rejects request bodies over the configured limit", { timeout: 5
 });
 
 
-test("Node HTTP adapter forwards an authenticated MCP initialize request", { timeout: 5000 }, async () => {
+test("Node HTTP adapter forwards an authenticated modern MCP discovery request", { timeout: 5000 }, async () => {
   const names = [
     "MOUSECLICK_MCP_PUBLIC_ORIGIN",
     "MOUSECLICK_MCP_TOKEN",
@@ -164,16 +168,20 @@ test("Node HTTP adapter forwards an authenticated MCP initialize request", { tim
         Authorization: `Bearer ${TOKEN}`,
         Accept: "application/json, text/event-stream",
         "Content-Type": "application/json",
+        "MCP-Protocol-Version": "2026-07-28",
+        "Mcp-Method": "server/discover",
         Connection: "close",
       },
       body: JSON.stringify({
         jsonrpc: "2.0",
         id: 1,
-        method: "initialize",
+        method: "server/discover",
         params: {
-          protocolVersion: "2025-06-18",
-          capabilities: {},
-          clientInfo: { name: "node-http-test-client", version: "0.1.0" },
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": { name: "node-http-test-client", version: "0.1.0" },
+          },
         },
       }),
     });
