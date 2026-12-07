@@ -25,7 +25,6 @@ export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): 
     name: "mouseclick",
     version: "0.1.0",
     auth: options.auth,
-    instructions: "Control only the isolated cloud workspace assigned to this MouseClick runtime. Never claim an action succeeded without checking its result.",
     http: { cors: false },
     dnsRebinding: {
       enabled: true,
