@@ -28,7 +28,10 @@ export class WorkspaceRuntime {
 
     this.identity = Object.freeze({ userId, workspaceId });
     this.queue = new OperationQueue();
-    this.browser = new BrowserSession(this.queue, options.browser);
+    this.browser = new BrowserSession(this.queue, {
+      ...options.browser,
+      display: options.browser?.display ?? options.display,
+    });
     this.desktop = new DesktopSession(this.queue, {
       ...options.desktop,
       display: options.desktop?.display ?? options.display,
