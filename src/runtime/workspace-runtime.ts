@@ -65,32 +65,40 @@ export class WorkspaceRuntimeRegistry {
     this.createRuntime = options.createRuntime ?? ((identity) => new WorkspaceRuntime(identity));
   }
 
-  private key(identity: WorkspaceRuntimeIdentity): string {
+  private normalizeIdentity(identity: WorkspaceRuntimeIdentity): WorkspaceRuntimeIdentity {
     const userId = identity.userId.trim();
     const workspaceId = identity.workspaceId.trim();
     if (!userId || userId.length > 256) throw new Error("Workspace runtime requires a valid userId.");
     if (!workspaceId || workspaceId.length > 256) throw new Error("Workspace runtime requires a valid workspaceId.");
-    return JSON.stringify([userId, workspaceId]);
+    return { userId, workspaceId };
+  }
+
+  private key(identity: WorkspaceRuntimeIdentity): string {
+    const normalized = this.normalizeIdentity(identity);
+    return JSON.stringify([normalized.userId, normalized.workspaceId]);
   }
 
   get activeCount(): number {
+    for (const [key, runtime] of this.runtimes) {
+      if (runtime.isClosed) this.runtimes.delete(key);
+    }
     return this.runtimes.size;
   }
 
   getOrCreate(identity: WorkspaceRuntimeIdentity): WorkspaceRuntime {
-    const key = this.key(identity);
+    const runtimeIdentity = this.normalizeIdentity(identity);
+    const key = this.key(runtimeIdentity);
     const existing = this.runtimes.get(key);
-    if (existing) return existing;
-    if (this.runtimes.size >= this.maxActiveRuntimes) {
+    if (existing && !existing.isClosed) return existing;
+    if (existing) this.runtimes.delete(key);
+    if (this.activeCount >= this.maxActiveRuntimes) {
       throw new Error("Maximum active workspace runtimes reached.");
     }
 
-    const normalized = JSON.parse(key) as [string, string];
-    const runtimeIdentity = { userId: normalized[0], workspaceId: normalized[1] };
     const runtime = this.createRuntime(runtimeIdentity);
     if (runtime.identity.userId !== runtimeIdentity.userId ||
         runtime.identity.workspaceId !== runtimeIdentity.workspaceId) {
-      void runtime.close();
+      void runtime.close().catch(() => undefined);
       throw new Error("Workspace runtime factory returned a mismatched identity.");
     }
     this.runtimes.set(key, runtime);
@@ -98,7 +106,13 @@ export class WorkspaceRuntimeRegistry {
   }
 
   get(identity: WorkspaceRuntimeIdentity): WorkspaceRuntime | undefined {
-    return this.runtimes.get(this.key(identity));
+    const key = this.key(identity);
+    const runtime = this.runtimes.get(key);
+    if (runtime?.isClosed) {
+      this.runtimes.delete(key);
+      return undefined;
+    }
+    return runtime;
   }
 
   async close(identity: WorkspaceRuntimeIdentity): Promise<boolean> {
