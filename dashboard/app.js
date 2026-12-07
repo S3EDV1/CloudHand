@@ -75,6 +75,7 @@ const demoRepositories = [
 let language = localStorage.getItem("mouseclick-language") || "ar";
 let mode = "loading";
 let authRequired = false;
+let currentUserId = null;
 let accounts = [];
 let workspaces = [];
 let repositories = [];
@@ -110,8 +111,17 @@ function showToast(message, isError = false) {
 function syncDashboardWebMcp(modeOverride = mode) {
   window.MouseClickWebMCP?.sync({
     mode: modeOverride,
+    userId: currentUserId,
     accounts,
     workspaces,
+    validateSession: async (expectedUserId) => {
+      try {
+        const current = await api("/api/me");
+        return typeof expectedUserId === "string" && current?.userId === expectedUserId;
+      } catch {
+        return false;
+      }
+    },
   });
 }
 async function api(path, options = {}) {
@@ -287,9 +297,10 @@ async function loadWorkspacesForAccounts() {
 async function loadDashboard() {
   try {
     const me = await api("/api/me");
-    if (!me || !Array.isArray(me.githubAccounts)) throw new Error("Invalid account response");
+    if (!me || typeof me.userId !== "string" || !Array.isArray(me.githubAccounts)) throw new Error("Invalid account response");
     mode = "live";
     authRequired = false;
+    currentUserId = me.userId;
     accounts = me.githubAccounts;
     activeAccountId = accounts[0]?.id || null;
     await loadWorkspacesForAccounts();
@@ -298,6 +309,7 @@ async function loadDashboard() {
     if (error.status === 401) {
       mode = "auth";
       authRequired = true;
+      currentUserId = null;
       accounts = [];
       workspaces = [];
       render();
@@ -306,6 +318,7 @@ async function loadDashboard() {
     }
     mode = "demo";
     authRequired = false;
+    currentUserId = null;
     accounts = demoAccounts.map((item) => ({ ...item }));
     workspaces = demoWorkspaces.map((item) => ({ ...item }));
     activeAccountId = accounts[0].id;
