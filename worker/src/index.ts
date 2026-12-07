@@ -518,6 +518,8 @@ async function me(request: Request, env: Env): Promise<Response> {
 async function listSessions(request: Request, env: Env): Promise<Response> {
   const userId = await currentUser(request, env);
   if (!userId) return json({ error: "Authentication required." }, 401);
+  const rateLimit = await enforceRateLimit(env, "session-list:" + userId, 60);
+  if (rateLimit) return rateLimit;
   const rawToken = cookieValue(request, SESSION_COOKIE);
   if (!rawToken) return json({ error: "Authentication required." }, 401);
   const currentTokenHash = await sha256(rawToken);
@@ -553,6 +555,8 @@ async function revokeOtherSessions(request: Request, env: Env): Promise<Response
 async function listActivity(request: Request, env: Env): Promise<Response> {
   const userId = await currentUser(request, env);
   if (!userId) return json({ error: "Authentication required." }, 401);
+  const rateLimit = await enforceRateLimit(env, "activity-list:" + userId, 60);
+  if (rateLimit) return rateLimit;
   const result = await env.DB.prepare(
     "SELECT action, account_id, resource_id, created_at FROM audit_events WHERE user_id = ? ORDER BY created_at DESC LIMIT 50",
   ).bind(userId).run<{
