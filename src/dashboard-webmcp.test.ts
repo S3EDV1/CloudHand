@@ -61,13 +61,13 @@ test("dashboard WebMCP registers read-only tools only for authenticated live dat
   ]);
 
   const accountsTool = harness.registered.get("mouseclick_list_github_accounts");
-  assert.ok(accountsTool);
+  if (!accountsTool) throw new Error("GitHub accounts WebMCP tool was not registered");
   const accounts = await accountsTool.execute({});
   assert.deepEqual(JSON.parse(JSON.stringify(accounts)), [{ id: "gh-1", login: "owner", primary: true }, { id: "gh-2", login: "linked", primary: false }]);
   assert.equal(JSON.stringify(accounts).includes("must-not-leak"), false);
 
   const workspacesTool = harness.registered.get("mouseclick_list_workspaces");
-  assert.ok(workspacesTool);
+  if (!workspacesTool) throw new Error("Workspace WebMCP tool was not registered");
   const workspaces = await workspacesTool.execute({});
   assert.deepEqual(JSON.parse(JSON.stringify(workspaces)), [{
     id: "ws-1",
@@ -79,7 +79,7 @@ test("dashboard WebMCP registers read-only tools only for authenticated live dat
   assert.equal(JSON.stringify(workspaces).includes("must-not-leak"), false);
 
   const overviewTool = harness.registered.get("mouseclick_get_overview");
-  assert.ok(overviewTool);
+  if (!overviewTool) throw new Error("Overview WebMCP tool was not registered");
   const overview = await overviewTool.execute({});
   assert.deepEqual(JSON.parse(JSON.stringify(overview)), { accounts: 2, workspaces: 1, running: 1, stopped: 0 });
 });
