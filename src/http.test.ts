@@ -25,6 +25,7 @@ function initializeRequest(headers = {}) {
   return new Request("https://mcp.example.test/mcp", {
     method: "POST",
     headers: {
+      Host: "mcp.example.test",
       Accept: "application/json, text/event-stream",
       "Content-Type": "application/json",
       ...headers,
