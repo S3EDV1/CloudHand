@@ -306,12 +306,12 @@ async function selectedAccountToken(request: Request, env: Env, accountId: strin
   const userId = await currentUser(request, env);
   if (!userId) return json({ error: "Authentication required." }, 401);
   if (!/^[A-Za-z0-9_-]{12,64}$/.test(accountId)) return json({ error: "Invalid GitHub account ID." }, 400);
-  const readLimit = await enforceRateLimit(env, "github-read:" + userId + ":" + accountId, 120);
-  if (readLimit) return readLimit;
   const account = await env.DB.prepare(
     "SELECT access_token_ciphertext, refresh_token_ciphertext, access_expires_at, refresh_expires_at FROM github_accounts WHERE id = ? AND user_id = ?",
   ).bind(accountId, userId).first<StoredAccountToken>();
   if (!account) return json({ error: "GitHub account not found for this user." }, 404);
+  const readLimit = await enforceRateLimit(env, "github-read:" + userId + ":" + accountId, 120);
+  if (readLimit) return readLimit;
   const now = Math.floor(Date.now() / 1000);
   if (account.access_expires_at === null || account.access_expires_at > now + 60) {
     return { token: await decryptSecret(account.access_token_ciphertext, env.TOKEN_ENCRYPTION_KEY) };
@@ -363,9 +363,14 @@ async function recordAudit(
   action: string,
   resourceId: string | null,
 ): Promise<void> {
-  await env.DB.prepare(
-    "INSERT INTO audit_events (id, user_id, account_id, action, resource_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-  ).bind(randomToken(18), userId, accountId, action, resourceId, Math.floor(Date.now() / 1000)).run();
+  try {
+    await env.DB.prepare(
+      "INSERT INTO audit_events (id, user_id, account_id, action, resource_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    ).bind(randomToken(18), userId, accountId, action, resourceId, Math.floor(Date.now() / 1000)).run();
+  } catch {
+    // Do not turn a completed GitHub mutation into an apparent failure that a client might retry.
+    console.error("MouseClick audit event write failed.");
+  }
 }
 
 function hasSameOrigin(request: Request, env: Env): boolean {
