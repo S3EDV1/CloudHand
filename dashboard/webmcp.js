@@ -24,7 +24,14 @@
     registrationController = null;
 
     const modelContext = document.modelContext;
-    if (snapshot?.mode !== "live" || !modelContext || typeof modelContext.registerTool !== "function") {
+    if (
+      snapshot?.mode !== "live" ||
+      typeof snapshot.userId !== "string" ||
+      !snapshot.userId ||
+      typeof snapshot.validateSession !== "function" ||
+      !modelContext ||
+      typeof modelContext.registerTool !== "function"
+    ) {
       return;
     }
 
@@ -33,32 +40,50 @@
     const controller = new AbortController();
     registrationController = controller;
 
+    const assertLiveSession = async () => {
+      if (controller.signal.aborted) throw new Error("MouseClick session is no longer active.");
+      const isCurrentSession = await snapshot.validateSession(snapshot.userId);
+      if (!isCurrentSession) {
+        controller.abort();
+        throw new Error("MouseClick authentication changed. Refresh the dashboard before continuing.");
+      }
+    };
+
     const tools = [
       {
         name: "mouseclick_get_overview",
         description: "Get a read-only summary of the signed-in user's GitHub accounts and cloud workspaces in MouseClick.",
         inputSchema: { type: "object", properties: {}, additionalProperties: false },
         annotations: { readOnlyHint: true, consequentialHint: false },
-        execute: async () => ({
+        execute: async () => {
+          await assertLiveSession();
+          return {
           accounts: accounts.length,
           workspaces: workspaces.length,
           running: workspaces.filter((workspace) => ["available", "running"].includes(workspace.state.toLowerCase())).length,
           stopped: workspaces.filter((workspace) => !["available", "running", "starting", "queued", "created"].includes(workspace.state.toLowerCase())).length,
-        }),
+          };
+        },
       },
       {
         name: "mouseclick_list_github_accounts",
         description: "List the GitHub accounts linked to the currently signed-in MouseClick user. Never returns credentials.",
         inputSchema: { type: "object", properties: {}, additionalProperties: false },
         annotations: { readOnlyHint: true, consequentialHint: false },
-        execute: async () => accounts,
+        execute: async () => {
+          await assertLiveSession();
+          return accounts;
+        },
       },
       {
         name: "mouseclick_list_workspaces",
         description: "List the signed-in user's cloud workspaces and their basic status. Never returns credentials or private runtime data.",
         inputSchema: { type: "object", properties: {}, additionalProperties: false },
         annotations: { readOnlyHint: true, consequentialHint: false },
-        execute: async () => workspaces,
+        execute: async () => {
+          await assertLiveSession();
+          return workspaces;
+        },
       },
     ];
 
