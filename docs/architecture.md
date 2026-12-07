@@ -52,6 +52,8 @@ The target model is:
 
 ## Codespace lifecycle and compute conservation
 
+GitHub App permissions must distinguish Codespaces creation from lifecycle control: creation requires repository `Codespaces: write`, while start/stop requires repository `Codespaces lifecycle admin: write`. The app must request only the permissions needed for the selected features; if lifecycle permission is missing, MouseClick must show a permission error and must not retry with broader credentials.
+
 The dashboard can list a user's Codespaces and request start, stop, or explicit deletion through the selected linked GitHub account. Stop is the normal pause action: GitHub stops running processes and preserves saved workspace changes for a later start. Stop does not delete the Codespace. A stopped Codespace no longer consumes compute, but it continues to consume storage until it is deleted.
 
 New Codespaces use a 10-minute idle timeout by default, with user-selectable alternatives. GitHub's platform maximum lifetime is 12 hours per running session, regardless of activity; users may need to restart and reconnect after that limit.
