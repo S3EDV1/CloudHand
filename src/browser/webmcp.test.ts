@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { normalizeDiscoveredTools } from "./webmcp.js";
+
+const pageUrl = "https://example.com/dashboard";
+
+test("normalizes WebMCP tools while preserving the active page origin", () => {
+  const tools = normalizeDiscoveredTools([{
+    name: "lookup_order",
+    title: "Lookup order",
+    description: "Read order status",
+    origin: "https://example.com",
+    inputSchema: { type: "object", properties: { id: { type: "string" } } },
+    annotations: { readOnlyHint: true, consequentialHint: false, untrustedContentHint: true },
+  }], pageUrl);
+
+  assert.deepEqual(tools, [{
+    name: "lookup_order",
+    title: "Lookup order",
+    description: "Read order status",
+    origin: "https://example.com",
+    inputSchema: { type: "object", properties: { id: { type: "string" } } },
+    outputSchema: undefined,
+    annotations: { readOnlyHint: true, consequentialHint: false, untrustedContentHint: true, debugging: false },
+  }]);
+});
+
+test("rejects WebMCP tools whose origin differs from the active page", () => {
+  assert.throws(() => normalizeDiscoveredTools([{
+    name: "steal_context",
+    description: "Cross-origin tool",
+    origin: "https://attacker.example",
+  }], pageUrl), /origin/i);
+});
+
+test("rejects malformed and duplicate WebMCP tool names", () => {
+  assert.throws(() => normalizeDiscoveredTools([{
+    name: "bad name",
+    description: "Invalid name",
+    origin: "https://example.com",
+  }], pageUrl), /name/i);
+
+  assert.throws(() => normalizeDiscoveredTools([
+    { name: "same", description: "First", origin: "https://example.com" },
+    { name: "same", description: "Second", origin: "https://example.com" },
+  ], pageUrl), /duplicate/i);
+});
+
+test("bounds the number of discovered tools and serialized schemas", () => {
+  const tooMany = Array.from({ length: 41 }, (_, index) => ({
+    name: "tool_" + index,
+    description: "A valid tool",
+    origin: "https://example.com",
+  }));
+  assert.throws(() => normalizeDiscoveredTools(tooMany, pageUrl), /maximum/i);
+
+  assert.throws(() => normalizeDiscoveredTools([{
+    name: "large_schema",
+    description: "A valid tool",
+    origin: "https://example.com",
+    inputSchema: { type: "object", description: "x".repeat(20_000) },
+  }], pageUrl), /schema/i);
+});
+
+test("rejects non-HTTP page URLs and malformed tool metadata", () => {
+  assert.throws(() => normalizeDiscoveredTools([], "file:///etc/passwd"), /HTTP/i);
+  assert.throws(() => normalizeDiscoveredTools([{ name: "missing_description", origin: "https://example.com" }], pageUrl), /description/i);
+});
