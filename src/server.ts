@@ -1,6 +1,7 @@
 import { FastMCP, Image, ToolResult, type TokenVerifier } from "@prefecthq/fastmcp-ts/server";
 import * as z from "zod";
 import { WorkspaceRuntime } from "./runtime/workspace-runtime.js";
+import { observeDesktop } from "./desktop/observe.js";
 
 export function createMouseClickServer(options: { auth?: TokenVerifier; runtime: WorkspaceRuntime }): FastMCP {
   const runtime = options.runtime;
