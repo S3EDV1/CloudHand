@@ -24,6 +24,14 @@ test("normalizes WebMCP tools while preserving the active page origin", () => {
   }]);
 });
 
+test("rejects non-canonical tool origins", () => {
+  assert.throws(() => normalizeDiscoveredTools([{
+    name: "origin_path",
+    description: "Origin must be a serialized origin, not a URL path",
+    origin: "https://example.com/untrusted-path",
+  }], pageUrl), /origin/i);
+});
+
 test("rejects WebMCP tools whose origin differs from the active page", () => {
   assert.throws(() => normalizeDiscoveredTools([{
     name: "steal_context",
@@ -59,6 +67,16 @@ test("bounds the number of discovered tools and serialized schemas", () => {
     origin: "https://example.com",
     inputSchema: { type: "object", description: "x".repeat(20_000) },
   }], pageUrl), /schema/i);
+});
+
+test("bounds the total metadata returned by an external page", () => {
+  const tools = Array.from({ length: 10 }, (_, index) => ({
+    name: "large_" + index,
+    description: "A valid tool",
+    origin: "https://example.com",
+    inputSchema: { type: "object", description: "x".repeat(12_000) },
+  }));
+  assert.throws(() => normalizeDiscoveredTools(tools, pageUrl), /total metadata/i);
 });
 
 test("rejects non-HTTP page URLs and malformed tool metadata", () => {
