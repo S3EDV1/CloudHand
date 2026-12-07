@@ -256,3 +256,76 @@ test("portable Node host serves the dashboard from the same origin as its authen
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test("portable Node host lets a user revoke one of their other sessions without affecting any tenant or the current session", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "mouseclick-individual-session-revoke-"));
+  const options = testOptions(directory);
+  const app = await createControlPlaneServer(options);
+  let database;
+  try {
+    await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+    const address = app.server.address();
+    assert.ok(address && typeof address === "object");
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+    const currentToken = "current-session-token-123456789";
+    const targetToken = "target-session-token-123456789";
+    const tenantBToken = "tenant-b-session-token-123456789";
+    const currentHash = createHash("sha256").update(currentToken).digest("base64url");
+    const targetHash = createHash("sha256").update(targetToken).digest("base64url");
+    const tenantBHash = createHash("sha256").update(tenantBToken).digest("base64url");
+    const now = Math.floor(Date.now() / 1000);
+
+    database = new DatabaseSync(options.dbPath);
+    database.prepare("INSERT INTO users (id, created_at) VALUES (?, ?)").run("session-owner", new Date().toISOString());
+    database.prepare("INSERT INTO users (id, created_at) VALUES (?, ?)").run("other-tenant", new Date().toISOString());
+    database.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+      .run(currentHash, "session-owner", now + 3600, new Date().toISOString());
+    database.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+      .run(targetHash, "session-owner", now + 3600, new Date().toISOString());
+    database.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+      .run(tenantBHash, "other-tenant", now + 3600, new Date().toISOString());
+
+    const ownerHeaders = { Cookie: `__Host-mouseclick_session=${currentToken}` };
+    const sessionsResponse = await fetch(`${baseUrl}/api/sessions`, { headers: ownerHeaders });
+    assert.equal(sessionsResponse.status, 200);
+    const sessions = await sessionsResponse.json();
+    const currentSession = sessions.sessions.find((session) => session.isCurrent);
+    const targetSession = sessions.sessions.find((session) => !session.isCurrent);
+    assert.equal(typeof currentSession?.sessionId, "string");
+    assert.equal(typeof targetSession?.sessionId, "string");
+    assert.notEqual(currentSession.sessionId, targetSession.sessionId);
+
+    const revoked = await fetch(`${baseUrl}/api/sessions/${targetSession.sessionId}`, {
+      method: "DELETE",
+      headers: { ...ownerHeaders, Origin: "http://localhost:8787" },
+    });
+    assert.equal(revoked.status, 200);
+    assert.deepEqual(await revoked.json(), { revoked: true });
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM sessions WHERE token_hash = ?").get(targetHash).count, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM sessions WHERE token_hash = ?").get(currentHash).count, 1);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM sessions WHERE token_hash = ?").get(tenantBHash).count, 1);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM audit_events WHERE user_id = ? AND action = ?").get("session-owner", "session.revoke").count, 1);
+
+    const currentRevoke = await fetch(`${baseUrl}/api/sessions/${currentSession.sessionId}`, {
+      method: "DELETE",
+      headers: { ...ownerHeaders, Origin: "http://localhost:8787" },
+    });
+    assert.equal(currentRevoke.status, 404);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM sessions WHERE token_hash = ?").get(currentHash).count, 1);
+
+    const tenantAttempt = await fetch(`${baseUrl}/api/sessions/${currentSession.sessionId}`, {
+      method: "DELETE",
+      headers: {
+        Cookie: `__Host-mouseclick_session=${tenantBToken}`,
+        Origin: "http://localhost:8787",
+      },
+    });
+    assert.equal(tenantAttempt.status, 404);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM sessions WHERE token_hash = ?").get(currentHash).count, 1);
+  } finally {
+    database?.close();
+    await app.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
