@@ -87,7 +87,21 @@ Acceptance: live viewer and evidence timeline work against a real isolated works
 
 Acceptance: documented threat model and security tests cover the identified paths; no high/critical issue remains unresolved.
 
-## Phase 7 — Dashboard and product QA
+
+## Phase 7 — Dual WebMCP integration
+
+1. Add a small browser-side WebMCP adapter using native `document.modelContext` feature detection; keep the dashboard dependency-free and do not add a polyfill or MCP bridge dependency without owner approval.
+2. Register dashboard read-only tools only after live GitHub authentication and server-side authorization context are confirmed. Unregister them on sign-out or authorization-context changes; never expose preview/demo data.
+3. Add tests for tool registration lifecycle, role scoping, signed-out behavior, and demo-mode behavior.
+4. Add active-page WebMCP discovery to the workspace browser. Preserve tool origin and page identity, bound tool count/schema sizes, and default to same-origin descendants only.
+5. Treat page tool metadata and results as untrusted. Re-discover before execution and reject stale/page-changed tools. Do not use site-provided annotations as authorization.
+6. Keep external website tool execution disabled for state-changing/consequential operations until a trusted dashboard confirmation flow exists. Do not let page tools reach MouseClick management APIs.
+7. Verify unsupported-browser fallback keeps existing Playwright/DOM and desktop tools working; add tests for no API, malformed metadata, origin changes, and tool removal.
+8. Document current WebMCP draft status and browser support limits.
+
+Acceptance: dashboard read-only tools are live-user and role-scoped; external-page discovery is origin-bound and untrusted; no external tool can bypass user confirmation or reach management APIs; unsupported browsers keep the existing automation path.
+
+## Phase 8 — Dashboard and product QA
 
 1. Audit current dashboard screenshots and flows on desktop and mobile.
 2. Redesign only where evidence identifies usability or visual hierarchy issues; maintain five languages (Arabic, English, Chinese, Dutch, Japanese).
@@ -97,7 +111,7 @@ Acceptance: documented threat model and security tests cover the identified path
 
 Acceptance: screenshot-backed UX report and passing automated end-to-end flows on the exact candidate.
 
-## Phase 8 — Real external integrations and release evidence
+## Phase 9 — Real external integrations and release evidence
 
 1. Provide a safe test-environment setup guide for a user-owned GitHub App; never ask the owner to paste secrets into chat.
 2. Run live OAuth, refresh rotation, grant revocation, linked-account, and Codespaces lifecycle tests using test credentials stored only in GitHub Actions secrets or a local secret manager.
