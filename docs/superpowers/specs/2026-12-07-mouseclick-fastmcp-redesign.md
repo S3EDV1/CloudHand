@@ -109,7 +109,7 @@ WebMCP complements FastMCP; it does not replace the MCP server, remote MCP trans
 - Re-discover immediately before execution and reject stale tools, page navigation, changed origins, invalid inputs, and tools that no longer exist.
 - Treat every website-provided description, schema, annotation, and result as untrusted content. In particular, never rely on a website's `readOnlyHint` or `consequentialHint` as an authorization decision; a malicious page can mislabel a consequential action.
 - No website-provided tool may call MouseClick account, project, workspace, credential, or viewer-management APIs. Website tools execute only inside the active page's own browser context.
-- Execution of an external website tool that can change state or have external consequences requires a trusted MouseClick confirmation flow outside the untrusted page. Until that flow exists, external WebMCP discovery is read-only and execution is blocked. Existing Playwright/DOM and desktop controls remain the fallback for unsupported pages, not a bypass for consent.
+- Every external website tool execution requires a trusted, one-time MouseClick confirmation flow outside the untrusted page. Site-provided annotations cannot bypass confirmation, even when a tool claims to be read-only. Until that flow exists, external WebMCP discovery is read-only and execution is blocked. Existing Playwright/DOM and desktop controls remain the fallback for unsupported pages, not a bypass for consent.
 - Never pass external page tool definitions into the dashboard's privileged tool registry or merge them with MouseClick management tools.
 
 ### Compatibility and dependencies
