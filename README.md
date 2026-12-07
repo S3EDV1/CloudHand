@@ -2,20 +2,35 @@
 
 **Your AI's cloud computer.**
 
-MouseClick is an experimental, self-hostable computer environment exposed to AI assistants through the Model Context Protocol (MCP). The long-term goal is a separate Linux cloud desktop with a real browser, screen visibility, mouse, keyboard, and persistent workspace. It does **not** control your personal computer.
+MouseClick is a self-hostable cloud computer that AI assistants can control through the Model Context Protocol (MCP). It is designed to run in a separate Linux workspace with a real browser, screen visibility, mouse, keyboard, and persistent workspace. It does **not** control your personal computer.
 
-> **Status: early prototype.** Browser automation, virtual-desktop controls, GitHub App authentication, account-scoped Codespaces APIs, a portable Node.js control plane, token refresh/revocation, account unlinking, persistent rate limits, and audit events are implemented in the open PR stack. The existing CI run on PR #13 passes, but the changes are not merged. The dashboard UI is implemented in the open PR stack, and PR #14 adds tenant-scoped activity history and session management. The portable Node host serves the dashboard and authenticated APIs from one origin; the separate Vercel preview is static and not connected to a live backend. Live GitHub App/OAuth testing, refresh-race testing, public-edge abuse protection, authenticated remote MCP, and team workspace authorization remain incomplete.
+> **Status: experimental, not production-ready.** The existing prototype includes browser automation, virtual-desktop controls, GitHub App authentication, account-scoped Codespaces APIs, a portable Node.js control plane, and a multilingual dashboard in the open PR stack. PR #17 is the replacement architecture track: it migrates the MCP server layer to Prefect's official FastMCP TypeScript framework and is intentionally a draft. Authenticated remote MCP, workspace-level runtime isolation, team roles, authenticated live viewer, evidence history, live OAuth/Codespaces validation, and production security review are still incomplete.
 
 ## Non-negotiable constraints
 
 - Free-tier-first: no paid APIs, subscriptions, or metered services are required by the source code.
 - Cloud-hosted: the controlled environment is separate from the user's personal device.
 - No always-on promise: GitHub Codespaces is a development environment with monthly quotas and automatic stopping, not a free permanent VPS.
-- Explicit safety boundaries: private-network destinations are blocked by an initial URL policy; this prototype is not yet hardened for untrusted multi-user hosting.
+- Each user's GitHub account owns and pays for their own Codespaces usage, subject to GitHub's quotas and billing rules.
+- Multi-tenant access is denied by default. Authentication and authorization are separate checks.
+- No public multi-user deployment until tenant isolation, browser network restrictions, viewer authentication, and cross-user tests are complete.
 
-## Current prototype
+## MCP implementation
 
-The MCP server currently provides:
+The redesign uses `@prefecthq/fastmcp-ts`, Prefect's official TypeScript counterpart to its Python FastMCP framework. The current migration keeps the existing TypeScript/Node browser and desktop adapters; it does not port the project to Python just to use the Python package.
+
+The MCP server currently runs over stdio:
+
+```bash
+npm install
+npx playwright install chromium
+npm run build
+npm start
+```
+
+Connect it to an MCP host that can launch local stdio servers inside the same Codespace. A Codespace does not automatically make its MCP server available to ChatGPT. Authenticated remote Streamable HTTP is not enabled yet and must not be exposed as a public endpoint.
+
+## Current browser and desktop tools
 
 | Tool | Purpose |
 | --- | --- |
@@ -39,7 +54,7 @@ The browser is launched headless by default. Set `CLOUDHAND_HEADLESS=false` only
 
 ## Run in GitHub Codespaces
 
-1. Open this repository and choose **Code → Codespaces → Create codespace on main**.
+1. Open the repository and choose **Code → Codespaces → Create codespace on main**.
 2. In the terminal, install the browser:
    ```bash
    npm install
@@ -50,8 +65,6 @@ The browser is launched headless by default. Set `CLOUDHAND_HEADLESS=false` only
    npm run build
    npm start
    ```
-
-The MCP server uses stdio. Connect it to an MCP host that can launch local stdio servers inside the same Codespace. A Codespace does not automatically make its MCP server available to ChatGPT.
 
 ### Optional visible desktop preview
 
@@ -70,7 +83,7 @@ The Dev Container includes an experimental XFCE + Xvfb + x11vnc + noVNC setup. I
 
 This preview lets you see the same Chromium display used by the browser tools. The desktop MCP tools can also move and click the pointer, scroll, type, press keys, and capture the full desktop. They require the virtual display to be running and the MCP process to use `DISPLAY=:1`.
 
-### Optional AI vision analysis
+## Optional AI vision analysis
 
 The `desktop_observe` MCP tool always returns the actual captured PNG. By default it does **not** upload the screenshot to any external service.
 
@@ -81,13 +94,15 @@ export GEMINI_API_KEY='your-key'
 export MOUSECLICK_ENABLE_CLOUD_VISION=true
 ```
 
-The integration is pinned to `gemini-3.1-flash-lite`, currently listed with free image-input pricing, but Google's free-tier access and quotas can change or be unavailable to a given project. There is no paid-model fallback or automatic retry. If the key belongs to a billing-enabled project, Google may apply that project's billing rules. Do not use a paid project if you require a hard no-spend boundary. Screenshots are sent to Google only after the explicit opt-in variable is enabled. Google's free-tier terms state that submitted content may be used to improve its products, so never send passwords, access tokens, private documents, or other sensitive screen content. See the [Gemini API pricing and free-tier table](https://ai.google.dev/gemini-api/docs/pricing). This environment-variable key is suitable only for a self-hosted single-user prototype; a hosted multi-user service must not share the operator's key across tenants and needs a separate per-user authorization/BYOK design.
+The integration is pinned to `gemini-3.1-flash-lite`, currently listed with free image-input pricing, but Google's free-tier access and quotas can change or be unavailable to a given project. There is no paid-model fallback or automatic retry. If the key belongs to a billing-enabled project, Google may apply that project's billing rules. Do not use a paid project if you require a hard no-spend boundary. Screenshots are sent to Google only after the explicit opt-in variable is enabled. Google's free-tier terms state that submitted content may be used to improve its products, so never send passwords, access tokens, private documents, or other sensitive screen content. See the [Gemini API pricing and free-tier table](https://ai.google.dev/gemini-api/docs/pricing).
 
 The live human viewer remains the experimental noVNC preview through the private Codespaces port. It is not yet a production dashboard viewer.
 
-## Development
+## Development and tests
 
-Requirements: Node.js 22 or newer.
+- MCP runtime: Node.js 22 or newer.
+- Self-hosted SQLite control plane: Node.js 24.15.0 or newer.
+- The Dev Container uses Node.js 24 to satisfy both runtimes.
 
 ```bash
 npm install
@@ -95,41 +110,30 @@ npx playwright install chromium
 npm run typecheck
 npm test
 npm run build
+npm run build:control-plane
+npm run test:control-plane
 ```
 
-## Architecture direction
+The root test command recursively discovers TypeScript tests under `src/` and `worker/src/`; the control-plane HTTP integration tests run separately.
 
-See [docs/architecture.md](docs/architecture.md) for the staged design, trade-offs, and security boundaries.
+## Control plane and dashboard
+
+The implementation under `worker/` provides a portable Node.js control plane and an optional Cloudflare Worker adapter. It includes GitHub App OAuth with PKCE, linked GitHub accounts, encrypted tokens, account-scoped repository/Codespaces APIs, session management, and activity history. The portable Node host serves the dashboard and same-origin APIs. Cloudflare Workers remain an optional control-plane adapter; they do not host a persistent Linux desktop, X11 server, or Chromium process.
+
+See [worker/README.md](worker/README.md), [docs/architecture.md](docs/architecture.md), [docs/backend-security-status.md](docs/backend-security-status.md), and [docs/mouseclick-roadmap.md](docs/mouseclick-roadmap.md).
+
+The Vercel preview is static and is not connected to a live backend. Do not present it as a working production service.
 
 ## Free usage reality
 
-GitHub Free personal accounts currently include 120 compute hours and 15 GB-month of Codespaces storage per month. Compute usage is multiplied by the selected machine's core multiplier; a 2-core Codespace consumes the quota at twice wall-clock time. Once included quota is exhausted, usage is blocked if no payment method is configured. See the [official Codespaces billing documentation](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces).
+GitHub Free personal accounts have Codespaces compute and storage quotas. Compute usage depends on the selected machine's core multiplier; larger machines consume quota faster. Once included quota is exhausted, usage may be blocked if no payment method is configured. Check the [official Codespaces billing documentation](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces) for current limits.
 
-MouseClick will not enable paid billing or ask users to add a payment method. Codespaces should be stopped when not in use. This makes it suitable for development and short sessions, not a permanently running cloud computer.
+MouseClick will not enable paid billing or ask users to add a payment method. Codespaces should be stopped when not in use. This makes the free setup suitable for development and short sessions, not a permanently running cloud computer.
 
 ## Security
 
-Read [SECURITY.md](SECURITY.md) before exposing any service publicly. Never put passwords, tokens, cookies, or private data in Git. The current URL policy is a basic guard, not a complete defense against DNS rebinding, browser exploits, malicious pages, or prompt injection.
+Read [SECURITY.md](SECURITY.md) before exposing any service publicly. Never put passwords, tokens, cookies, or private data in Git. The current URL policy is defense in depth, not a complete defense against DNS rebinding, private DNS answers, browser vulnerabilities, malicious pages, or prompt injection. The prototype is not ready for untrusted multi-user hosting.
 
 ## License
 
 No license has been selected yet. Until one is added, the repository is public but reuse is not automatically granted.
-
-
-## GitHub authentication and Codespaces integration (open PR stack)
-
-The implementation under `worker/` provides a portable Node.js control plane and an optional Cloudflare Worker adapter:
-
-- GitHub App user authorization with PKCE S256, single-use OAuth transactions, and browser-binding cookies.
-- GitHub-only MouseClick sign-in and multiple linked GitHub identities per MouseClick user.
-- D1/SQLite-backed users, GitHub accounts, OAuth transactions, sessions, rate-limit buckets, and audit events.
-- AES-256-GCM encryption for GitHub access/refresh tokens and temporary PKCE verifiers.
-- HttpOnly, Secure, SameSite=Lax session cookies; token values are never returned to the browser.
-- Expiring GitHub App user-token refresh and grant revocation on account unlink.
-- Account-scoped repository listing and Codespaces list/create/start/stop/delete API routes. Create verifies repository access with the selected account; deletion requires explicit confirmation.
-- Persistent per-account request limits and audit records for successful Codespaces mutations and account unlinking.
-- Streaming 8 KB request-body enforcement for Codespaces creation.
-
-See [worker/README.md](worker/README.md), [the D1 migrations](worker/migrations/), [the backend security status](docs/backend-security-status.md), and [the implementation notes](docs/github-auth-codespaces.md).
-
-The PR stack is not merged or deployed. It requires a configured GitHub App, persistent database, secrets, HTTPS, and the exact callback URL. CI covers local tests and the desktop/noVNC container smoke test; it does not replace live GitHub OAuth, refresh-token rotation, grant revocation, multi-account tenant-isolation, refresh-race, or real Codespaces billing/lifecycle tests. Public deployment still needs unauthenticated OAuth abuse protection and data-retention policies. The dashboard, authenticated remote MCP, and team workspace authorization remain follow-up work.
