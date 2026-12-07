@@ -27,6 +27,25 @@ test("workspace runtimes keep their browser, desktop, queue, and identity separa
   await second.close();
 });
 
+test("runtime retries display resolution until the virtual desktop is ready", async () => {
+  let display: string | undefined;
+  const runtime = new WorkspaceRuntime({
+    workspaceId: "workspace-a",
+    display: () => display,
+    desktop: {
+      runCommand: async (_command, _args, activeDisplay) => ({
+        stdout: activeDisplay === ":777" ? "1280 720\\n" : "",
+        stderr: "",
+      }),
+    },
+  });
+
+  await assert.rejects(runtime.desktop.getDesktopSize(), /DISPLAY is not set/i);
+  display = ":777";
+  assert.deepEqual(await runtime.desktop.getDesktopSize(), { width: 1280, height: 720 });
+  await runtime.close();
+});
+
 test("registry reuses one runtime for the same workspace", async () => {
   const registry = new WorkspaceRuntimeRegistry({ createRuntime: createRuntimeFactory() });
   const first = registry.getOrCreate({ workspaceId: "workspace-1" });
