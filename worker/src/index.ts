@@ -137,6 +137,7 @@ async function beginOAuth(request: Request, env: Env): Promise<Response> {
   authorize.searchParams.set("code_challenge", pkce.challenge);
   authorize.searchParams.set("code_challenge_method", "S256");
   authorize.searchParams.set("allow_signup", "false");
+  authorize.searchParams.set("scope", "offline_access");
   return redirect(authorize.toString(), [oauthCookie(id, browserBinding, OAUTH_TTL_SECONDS)]);
 }
 async function exchangeCode(env: Env, code: string, verifier: string): Promise<GitHubTokenResponse> {
@@ -240,16 +241,81 @@ async function finishOAuth(request: Request, env: Env): Promise<Response> {
   return redirect(appUrl(env, "/dashboard"), [sessionCookie(session, SESSION_TTL_SECONDS), clearOAuthCookie]);
 }
 
-interface StoredAccountToken { access_token_ciphertext: string; }
+interface StoredAccountToken {
+  access_token_ciphertext: string;
+  refresh_token_ciphertext: string | null;
+  access_expires_at: number | null;
+  refresh_expires_at: number | null;
+}
+interface GitHubRefreshResponse extends GitHubTokenResponse {
+  error?: string;
+  error_description?: string;
+}
+async function refreshGitHubAccountToken(
+  env: Env,
+  accountId: string,
+  account: StoredAccountToken,
+): Promise<string | Response> {
+  const now = Math.floor(Date.now() / 1000);
+  if (!account.refresh_token_ciphertext || (account.refresh_expires_at !== null && account.refresh_expires_at <= now)) {
+    return json({ error: "GitHub authorization expired. Reconnect this account." }, 401);
+  }
+  const oldRefreshToken = await decryptSecret(account.refresh_token_ciphertext, env.TOKEN_ENCRYPTION_KEY);
+  const response = await fetch("https://github.com/login/oauth/access_token", {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify({
+      client_id: env.GITHUB_CLIENT_ID,
+      client_secret: env.GITHUB_CLIENT_SECRET,
+      grant_type: "refresh_token",
+      refresh_token: oldRefreshToken,
+    }),
+  });
+  const payload = await response.json().catch(() => null) as GitHubRefreshResponse | null;
+  if (!response.ok || !payload || payload.error || !payload.access_token ||
+      !payload.refresh_token || !payload.expires_in || !payload.refresh_token_expires_in) {
+    const latest = await env.DB.prepare(
+      "SELECT access_token_ciphertext, refresh_token_ciphertext, access_expires_at, refresh_expires_at FROM github_accounts WHERE id = ?",
+    ).bind(accountId).first<StoredAccountToken>();
+    if (latest?.access_expires_at && latest.access_expires_at > Math.floor(Date.now() / 1000) + 30) {
+      return decryptSecret(latest.access_token_ciphertext, env.TOKEN_ENCRYPTION_KEY);
+    }
+    return json({ error: "GitHub authorization expired or was revoked. Reconnect this account." }, 401);
+  }
+  const accessCiphertext = await encryptSecret(payload.access_token, env.TOKEN_ENCRYPTION_KEY);
+  const refreshCiphertext = await encryptSecret(payload.refresh_token, env.TOKEN_ENCRYPTION_KEY);
+  const updated = await env.DB.prepare(
+    "UPDATE github_accounts SET access_token_ciphertext = ?, refresh_token_ciphertext = ?, access_expires_at = ?, refresh_expires_at = ?, updated_at = ? WHERE id = ? AND refresh_token_ciphertext = ?",
+  ).bind(
+    accessCiphertext, refreshCiphertext, now + payload.expires_in,
+    now + payload.refresh_token_expires_in, new Date().toISOString(),
+    accountId, account.refresh_token_ciphertext,
+  ).run();
+  if ((updated.meta?.changes ?? 0) === 0) {
+    const latest = await env.DB.prepare(
+      "SELECT access_token_ciphertext, refresh_token_ciphertext, access_expires_at, refresh_expires_at FROM github_accounts WHERE id = ?",
+    ).bind(accountId).first<StoredAccountToken>();
+    if (latest?.access_expires_at && latest.access_expires_at > Math.floor(Date.now() / 1000) + 30) {
+      return decryptSecret(latest.access_token_ciphertext, env.TOKEN_ENCRYPTION_KEY);
+    }
+    return json({ error: "GitHub token rotation conflicted. Reconnect this account." }, 409);
+  }
+  return payload.access_token;
+}
 async function selectedAccountToken(request: Request, env: Env, accountId: string): Promise<{ token: string } | Response> {
   const userId = await currentUser(request, env);
   if (!userId) return json({ error: "Authentication required." }, 401);
   if (!/^[A-Za-z0-9_-]{12,64}$/.test(accountId)) return json({ error: "Invalid GitHub account ID." }, 400);
   const account = await env.DB.prepare(
-    "SELECT access_token_ciphertext FROM github_accounts WHERE id = ? AND user_id = ?",
+    "SELECT access_token_ciphertext, refresh_token_ciphertext, access_expires_at, refresh_expires_at FROM github_accounts WHERE id = ? AND user_id = ?",
   ).bind(accountId, userId).first<StoredAccountToken>();
   if (!account) return json({ error: "GitHub account not found for this user." }, 404);
-  return { token: await decryptSecret(account.access_token_ciphertext, env.TOKEN_ENCRYPTION_KEY) };
+  const now = Math.floor(Date.now() / 1000);
+  if (account.access_expires_at === null || account.access_expires_at > now + 60) {
+    return { token: await decryptSecret(account.access_token_ciphertext, env.TOKEN_ENCRYPTION_KEY) };
+  }
+  const refreshed = await refreshGitHubAccountToken(env, accountId, account);
+  return typeof refreshed === "string" ? { token: refreshed } : refreshed;
 }
 async function githubApi(token: string, path: string, method = "GET", body?: unknown): Promise<{ response: Response; payload: unknown }> {
   const response = await fetch(`https://api.github.com${path}`, {
