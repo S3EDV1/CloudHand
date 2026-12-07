@@ -62,7 +62,7 @@ export async function encryptSecret(plaintext: string, encodedKey: string): Prom
   const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoder.encode(plaintext));
   return `${toBase64Url(iv)}.${toBase64Url(new Uint8Array(ciphertext))}`;
 }
-export export async function decryptSecret(value: string, encodedKey: string): Promise<string> {
+export async function decryptSecret(value: string, encodedKey: string): Promise<string> {
   const [ivPart, cipherPart, extra] = value.split(".");
   if (!ivPart || !cipherPart || extra !== undefined) throw new Error("Invalid encrypted secret format.");
   const key = await encryptionKey(encodedKey);
