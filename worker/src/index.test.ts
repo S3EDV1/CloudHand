@@ -17,6 +17,7 @@ class FakeD1 {
     const statement = {
       bind: (...args: unknown[]) => { values = args; return statement; },
       first: async <T>() => {
+        if (query.includes("rate_limit_buckets")) return { request_count: 1 } as T;
         if (query.includes("FROM sessions")) {
           return { user_id: "tenant-a", expires_at: Math.floor(Date.now() / 1000) + 3600 } as T;
         }
