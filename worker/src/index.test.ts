@@ -5,7 +5,13 @@ import worker, { createWorkerPkce, decryptSecret, encryptSecret, randomToken, sh
 const key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
 class FakeD1 {
-  constructor(private readonly accountId: string, private readonly encryptedToken: string) {}
+  constructor(
+    private readonly accountId: string,
+    private readonly encryptedToken: string,
+    private readonly refreshTokenCiphertext: string | null = null,
+    private readonly accessExpiresAt: number | null = null,
+    private readonly refreshExpiresAt: number | null = null,
+  ) {}
   prepare(query: string) {
     let values: unknown[] = [];
     const statement = {
@@ -16,7 +22,12 @@ class FakeD1 {
         }
         if (query.includes("FROM github_accounts")) {
           if (values[0] === this.accountId && values[1] === "tenant-a") {
-            return { access_token_ciphertext: this.encryptedToken } as T;
+            return {
+              access_token_ciphertext: this.encryptedToken,
+              refresh_token_ciphertext: this.refreshTokenCiphertext,
+              access_expires_at: this.accessExpiresAt,
+              refresh_expires_at: this.refreshExpiresAt,
+            } as T;
           }
         }
         return null;
@@ -120,6 +131,87 @@ test("Codespaces API denies an account ID owned by another MouseClick user", asy
     ), env as never);
     assert.equal(response.status, 404);
     assert.equal(called, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("expired GitHub user access tokens are rotated before calling the GitHub API", async () => {
+  const accountId = "account_123456789012345678";
+  const expiredAccess = await encryptSecret("expired-access", key);
+  const oldRefresh = await encryptSecret("old-refresh", key);
+  const env = {
+    DB: new FakeD1(accountId, expiredAccess, oldRefresh, Math.floor(Date.now() / 1000) - 10, Math.floor(Date.now() / 1000) + 86400),
+    GITHUB_CLIENT_ID: "client-id",
+    GITHUB_CLIENT_SECRET: "client-secret",
+    APP_BASE_URL: "https://mouseclick.example",
+    TOKEN_ENCRYPTION_KEY: key,
+  };
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; authorization: string | null; body: string | null }> = [];
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    calls.push({ url, authorization: new Headers(init?.headers).get("Authorization"), body: typeof init?.body === "string" ? init.body : null });
+    if (url === "https://github.com/login/oauth/access_token") {
+      return new Response(JSON.stringify({
+        access_token: "rotated-access",
+        refresh_token: "rotated-refresh",
+        expires_in: 28800,
+        refresh_token_expires_in: 15897600,
+        token_type: "bearer",
+      }), { status: 200 });
+    }
+    return new Response(JSON.stringify([]), { status: 200 });
+  };
+  try {
+    const response = await worker.fetch(new Request(
+      "https://mouseclick.example/api/github/accounts/account_123456789012345678/repositories",
+      { headers: { Cookie: "__Host-mouseclick_session=session-value" } },
+    ), env as never);
+    assert.equal(response.status, 200);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0]?.url, "https://github.com/login/oauth/access_token");
+    assert.match(calls[0]?.body ?? "", /"grant_type":"refresh_token"/);
+    assert.equal(calls[1]?.authorization, "Bearer rotated-access");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("GitHub account unlink requires same-origin and revokes credentials before deletion", async () => {
+  const accountId = "account_123456789012345678";
+  const encryptedToken = await encryptSecret("github-user-token", key);
+  const env = {
+    DB: new FakeD1(accountId, encryptedToken),
+    GITHUB_CLIENT_ID: "client-id",
+    GITHUB_CLIENT_SECRET: "client-secret",
+    APP_BASE_URL: "https://mouseclick.example",
+    TOKEN_ENCRYPTION_KEY: key,
+  };
+  const originalFetch = globalThis.fetch;
+  let revokeCalled = false;
+  globalThis.fetch = async (input, init) => {
+    revokeCalled = true;
+    assert.equal(String(input), "https://api.github.com/applications/client-id/token");
+    assert.equal(init?.method, "DELETE");
+    assert.equal(JSON.parse(String(init?.body)).access_token, "github-user-token");
+    return new Response(null, { status: 204 });
+  };
+  try {
+    const denied = await worker.fetch(new Request(
+      "https://mouseclick.example/api/github/accounts/account_123456789012345678",
+      { method: "DELETE", headers: { Cookie: "__Host-mouseclick_session=session-value", Origin: "https://attacker.example" } },
+    ), env as never);
+    assert.equal(denied.status, 403);
+    assert.equal(revokeCalled, false);
+
+    const response = await worker.fetch(new Request(
+      "https://mouseclick.example/api/github/accounts/account_123456789012345678",
+      { method: "DELETE", headers: { Cookie: "__Host-mouseclick_session=session-value", Origin: "https://mouseclick.example" } },
+    ), env as never);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, revoked: true });
+    assert.equal(revokeCalled, true);
   } finally {
     globalThis.fetch = originalFetch;
   }
