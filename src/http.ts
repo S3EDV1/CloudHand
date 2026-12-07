@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { timingSafeEqual } from "node:crypto";
+
 import {
   createMcpHandler,
   OAuthError,
@@ -28,8 +28,11 @@ const HOP_BY_HOP_HEADERS = new Set([
 ]);
 
 export interface AuthenticatedMcpHandlerOptions {
-  token: string;
-  expiresAt: number;
+  verifyToken: (token: string) => Promise<{
+    clientId: string;
+    scopes: string[];
+    expiresAt: number;
+  }>;
   allowedHost: string;
   allowedOrigins?: string[];
   maxBodyBytes?: number;
@@ -41,12 +44,6 @@ export interface AuthenticatedMcpHandlerOptions {
 export interface AuthenticatedMcpHandler {
   fetch(request: Request): Promise<Response>;
   close(): Promise<void>;
-}
-
-function constantTimeTokenMatch(expected: string, actual: string): boolean {
-  const expectedBytes = Buffer.from(expected);
-  const actualBytes = Buffer.from(actual);
-  return expectedBytes.length === actualBytes.length && timingSafeEqual(expectedBytes, actualBytes);
 }
 
 async function createBoundedRequest(request: Request, limit: number): Promise<Request | null> {
@@ -92,10 +89,6 @@ async function createBoundedRequest(request: Request, limit: number): Promise<Re
 export async function createAuthenticatedMcpHandler(
   options: AuthenticatedMcpHandlerOptions,
 ): Promise<AuthenticatedMcpHandler> {
-  if (options.token.length < 43) throw new Error("MOUSECLICK_MCP_TOKEN must contain at least 32 random bytes.");
-  if (!Number.isSafeInteger(options.expiresAt) || options.expiresAt <= 0) {
-    throw new Error("MOUSECLICK_MCP_TOKEN_EXPIRES_AT must be a Unix timestamp in seconds.");
-  }
   if (!options.allowedHost.trim()) throw new Error("MOUSECLICK_MCP_PUBLIC_ORIGIN must include a host.");
 
   const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
@@ -103,22 +96,19 @@ export async function createAuthenticatedMcpHandler(
   if (!Number.isSafeInteger(maxBodyBytes) || maxBodyBytes < 1) throw new Error("maxBodyBytes must be a positive integer.");
   if (!Number.isSafeInteger(requestsPerMinute) || requestsPerMinute < 1) throw new Error("maxRequestsPerMinute must be a positive integer.");
 
+  const now = options.now ?? Date.now;
   const verifier: OAuthTokenVerifier = {
     async verifyAccessToken(token) {
-      if (!constantTimeTokenMatch(options.token, token)) {
+      const verified = await options.verifyToken(token);
+      if (!verified.clientId || !verified.scopes.includes("mcp") ||
+          !Number.isSafeInteger(verified.expiresAt) || verified.expiresAt <= Math.floor(now() / 1000)) {
         throw new OAuthError(OAuthErrorCode.InvalidToken, "Invalid access token.");
       }
-      return {
-        token,
-        clientId: "mouseclick-workspace",
-        scopes: ["mcp"],
-        expiresAt: options.expiresAt,
-      };
+      return { token, ...verified };
     },
   };
   const authenticate = requireBearerAuth({ verifier, requiredScopes: ["mcp"] });
   const handler = createMcpHandler(options.serverFactory ?? createMouseClickServer);
-  const now = options.now ?? Date.now;
   let windowStart = Math.floor(now() / 60_000);
   let requestCount = 0;
 
