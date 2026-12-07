@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FastMCP } from "@prefecthq/fastmcp-ts/server";
+import { FastMCP, type McpContext } from "@prefecthq/fastmcp-ts/server";
 import { WorkspaceRuntime } from "./runtime/workspace-runtime.js";
 import { createMouseClickServer } from "./server.js";
 
@@ -50,5 +50,44 @@ test("FastMCP server registers the complete browser and desktop tool contract", 
   } finally {
     await server.close();
     await runtime.close();
+  }
+});
+
+test("MCP tool calls resolve a runtime from verified request context, never tool arguments", async () => {
+  const seenUsers: string[] = [];
+  const runtimeA = {
+    browser: { openPage: async () => "runtime-a" },
+  } as unknown as WorkspaceRuntime;
+  const runtimeB = {
+    browser: { openPage: async () => "runtime-b" },
+  } as unknown as WorkspaceRuntime;
+  const server = createMouseClickServer({
+    resolveRuntime: (context) => {
+      const userId = String(context.auth?.claims.userId ?? "");
+      seenUsers.push(userId);
+      return userId === "user-a" ? runtimeA : runtimeB;
+    },
+  });
+
+  const callAs = (userId: string) => server._dispatchTool(
+    "browser_open",
+    { url: "https://example.com/" },
+    {
+      auth: {
+        token: "verified-test-token",
+        scopes: ["mcp"],
+        claims: { userId, workspaceId: "same-workspace-name" },
+      },
+      requestId: `request-${userId}`,
+    } as unknown as McpContext,
+  );
+
+  try {
+    const [first, second] = await Promise.all([callAs("user-a"), callAs("user-b")]);
+    assert.match(JSON.stringify(first), /runtime-a/);
+    assert.match(JSON.stringify(second), /runtime-b/);
+    assert.deepEqual(seenUsers.sort(), ["user-a", "user-b"]);
+  } finally {
+    await server.close();
   }
 });
