@@ -60,6 +60,10 @@ Navigation can be simplified for the first release, but the underlying destinati
 - Make it clear whether an image was captured, analyzed by a vision model, or merely returned by the desktop API. These are different states.
 - If the connected MCP host cannot display image content, the dashboard remains the place to inspect the evidence.
 
+## Current implementation status
+
+The repository does not yet contain the production dashboard. The experimental noVNC preview is opened through a private Codespaces forwarded port. The `desktop_observe` MCP tool returns a screenshot and optional Gemini analysis, but it does not persist a before/after task timeline. Do not present these prototype paths as the completed dashboard experience.
+
 ## Screen requirements
 
 ### Overview
