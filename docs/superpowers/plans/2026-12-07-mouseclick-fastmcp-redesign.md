@@ -60,15 +60,17 @@ Acceptance: core runtime isolation, request resolution, queue, and cleanup tests
 
 Acceptance: authenticated remote MCP passes all positive and negative integration tests; no credential is stored or returned after issuance.
 
-## Phase 4 — Projects, teams, and roles
+## Phase 4 — Individual workspace ownership
 
-1. Add project, membership, and role migrations with foreign keys and tenant-scoped indexes.
-2. Add project create/list/update and invite/member management APIs.
-3. Enforce owner/manager/editor/viewer permission rules in one policy module reused by APIs, MCP, and viewer tickets.
-4. Add cross-user and role-matrix tests for every protected operation.
-5. Add dashboard project sharing and role-management views with real states and translations.
+Shared projects, teams, memberships, invitations, and role matrices are explicitly out of scope.
 
-Acceptance: all role matrix and cross-tenant tests pass; viewer is read-only; no direct user ID can bypass ownership checks.
+1. Bind every workspace and Codespace record to exactly one authenticated MouseClick user and one linked GitHub account.
+2. Verify ownership server-side for every list, create, start, stop, delete, viewer, and MCP operation.
+3. Ensure Codespaces are created through the selected user's GitHub token so GitHub bills the owning user account.
+4. Ensure the runtime registry is keyed by the verified user/workspace pair and cannot return another user's browser, desktop, display, screenshots, or operation queue.
+5. Add cross-user isolation tests for matching workspace IDs, account switching, token revocation, and resource cleanup.
+
+Acceptance: every user can manage only their own GitHub accounts and Codespaces; separate users never share a live runtime; billing ownership is visible and matches the selected GitHub account.
 
 ## Phase 5 — Authenticated live viewer and evidence
 
