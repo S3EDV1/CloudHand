@@ -72,7 +72,7 @@ test("runtime resolver requires trusted user and workspace claims", async () => 
 });
 
 test("HTTP token verifier carries configured trusted identity claims", async () => {
-  const runtime = new WorkspaceRuntime({ userId: "user-1", workspaceId: "workspace-1", display: ":15" });
+  const runtime = new WorkspaceRuntime({ workspaceId: "workspace-1", display: ":15" });
   let verified: ReturnType<TokenVerifier["verify"]> | undefined;
   let registryClosed = false;
   const handler = await createAuthenticatedMcpHandler({
