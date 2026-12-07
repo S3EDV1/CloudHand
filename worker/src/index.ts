@@ -29,6 +29,9 @@ const OAUTH_COOKIE_PREFIX = "__Host-mouseclick_oauth_";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 const OAUTH_TTL_SECONDS = 10 * 60;
 const GITHUB_API_VERSION = "2026-03-10";
+const MCP_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
+const CODESPACES_IDENTITY_CACHE_TTL_SECONDS = 60;
+const codespacesIdentityCache = new Map<string, { githubUserId: number; expiresAt: number }>();
 
 function toBase64Url(bytes: Uint8Array): string {
   let binary = "";
@@ -517,6 +520,227 @@ async function changeCodespaceState(request: Request, env: Env, accountId: strin
   return json({ accepted: true, codespace: result.payload }, result.response.status);
 }
 
+interface McpTokenRow {
+  id: string;
+  user_id: string;
+  account_id: string;
+  github_user_id: number;
+  codespace_name: string;
+  repository_full_name: string;
+  scopes_json: string;
+  created_at: number;
+  expires_at: number;
+  revoked_at: number | null;
+  last_used_at: number | null;
+}
+
+async function createMcpToken(
+  request: Request,
+  env: Env,
+  accountId: string,
+  codespaceName: string,
+): Promise<Response> {
+  if (!hasSameOrigin(request, env)) return json({ error: "Invalid request origin." }, 403);
+  if (!/^[A-Za-z0-9_-]{12,64}$/.test(accountId) || !/^[A-Za-z0-9-]{1,64}$/.test(codespaceName)) {
+    return json({ error: "Invalid GitHub account or Codespace." }, 400);
+  }
+  const userId = await currentUser(request, env);
+  if (!userId) return json({ error: "Authentication required." }, 401);
+  const rateLimit = await enforceRateLimit(env, "mcp-token-create:" + userId + ":" + accountId, 5);
+  if (rateLimit) return rateLimit;
+
+  const selected = await selectedAccountToken(request, env, accountId);
+  if (selected instanceof Response) return selected;
+  const account = await env.DB.prepare(
+    "SELECT github_user_id FROM github_accounts WHERE id = ? AND user_id = ?",
+  ).bind(accountId, userId).first<{ github_user_id: number }>();
+  if (!account) return json({ error: "GitHub account not found for this user." }, 404);
+
+  const result = await githubApi(selected.token, `/user/codespaces/${encodeURIComponent(codespaceName)}`);
+  if (!result.response.ok) return githubFailure(result.response.status, result.payload);
+  if (!result.payload || typeof result.payload !== "object") {
+    return json({ error: "GitHub returned an invalid Codespace response." }, 502);
+  }
+  const codespace = result.payload as {
+    name?: unknown;
+    owner?: { id?: unknown };
+    repository?: { full_name?: unknown };
+  };
+  if (codespace.name !== codespaceName || Number(codespace.owner?.id) !== account.github_user_id) {
+    return json({ error: "The selected Codespace does not belong to this linked GitHub account." }, 403);
+  }
+  const repository = codespace.repository?.full_name;
+  if (typeof repository !== "string" || !repository.trim() || repository.length > 255) {
+    return json({ error: "GitHub returned an invalid Codespace repository." }, 502);
+  }
+
+  const rawToken = randomToken(32);
+  const tokenId = randomToken(18);
+  const now = Math.floor(Date.now() / 1000);
+  const expiresAt = now + MCP_TOKEN_TTL_SECONDS;
+  await env.DB.prepare(
+    "INSERT INTO mcp_tokens (id, token_hash, user_id, account_id, github_user_id, codespace_name, repository_full_name, scopes_json, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  ).bind(
+    tokenId, await sha256(rawToken), userId, accountId, account.github_user_id,
+    codespaceName, repository, JSON.stringify(["mcp"]), now, expiresAt,
+  ).run();
+  await recordAudit(env, userId, accountId, "mcp.token.create", tokenId);
+  return json({
+    token: { id: tokenId, codespaceName, repository, createdAt: now, expiresAt },
+    bearerToken: rawToken,
+  }, 201);
+}
+
+async function listMcpTokens(
+  request: Request,
+  env: Env,
+  accountId: string,
+  codespaceName: string,
+): Promise<Response> {
+  const userId = await currentUser(request, env);
+  if (!userId) return json({ error: "Authentication required." }, 401);
+  if (!/^[A-Za-z0-9_-]{12,64}$/.test(accountId) || !/^[A-Za-z0-9-]{1,64}$/.test(codespaceName)) {
+    return json({ error: "Invalid GitHub account or Codespace." }, 400);
+  }
+  const account = await env.DB.prepare(
+    "SELECT id FROM github_accounts WHERE id = ? AND user_id = ?",
+  ).bind(accountId, userId).first<{ id: string }>();
+  if (!account) return json({ error: "GitHub account not found for this user." }, 404);
+  const result = await env.DB.prepare(
+    "SELECT id, codespace_name, repository_full_name, scopes_json, created_at, expires_at, revoked_at, last_used_at FROM mcp_tokens WHERE user_id = ? AND account_id = ? AND codespace_name = ? ORDER BY created_at DESC LIMIT 50",
+  ).bind(userId, accountId, codespaceName).run<{
+    id: string; codespace_name: string; repository_full_name: string; scopes_json: string;
+    created_at: number; expires_at: number; revoked_at: number | null; last_used_at: number | null;
+  }>();
+  return json({
+    tokens: (result.results ?? []).map((row) => ({
+      id: row.id,
+      codespaceName: row.codespace_name,
+      repository: row.repository_full_name,
+      scopes: JSON.parse(row.scopes_json) as string[],
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+      revokedAt: row.revoked_at,
+      lastUsedAt: row.last_used_at,
+    })),
+  });
+}
+
+async function revokeMcpToken(request: Request, env: Env, tokenId: string): Promise<Response> {
+  if (!hasSameOrigin(request, env)) return json({ error: "Invalid request origin." }, 403);
+  const userId = await currentUser(request, env);
+  if (!userId) return json({ error: "Authentication required." }, 401);
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(tokenId)) return json({ error: "Invalid MCP token ID." }, 400);
+  const token = await env.DB.prepare(
+    "SELECT account_id, revoked_at FROM mcp_tokens WHERE id = ? AND user_id = ?",
+  ).bind(tokenId, userId).first<{ account_id: string; revoked_at: number | null }>();
+  if (!token) return json({ error: "MCP token not found." }, 404);
+  if (token.revoked_at === null) {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.prepare(
+      "UPDATE mcp_tokens SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL",
+    ).bind(now, tokenId, userId).run();
+    await recordAudit(env, userId, token.account_id, "mcp.token.revoke", tokenId);
+  }
+  return json({ accepted: true, id: tokenId, revoked: true });
+}
+
+async function codespacesGitHubUserId(token: string): Promise<number | null> {
+  if (token.length < 20 || token.length > 8192) return null;
+  const tokenHash = await sha256(token);
+  const now = Math.floor(Date.now() / 1000);
+  const cached = codespacesIdentityCache.get(tokenHash);
+  if (cached && cached.expiresAt > now) return cached.githubUserId;
+
+  const result = await githubApi(token, "/user");
+  if (!result.response.ok || !result.payload || typeof result.payload !== "object") return null;
+  const githubUserId = Number((result.payload as { id?: unknown }).id);
+  if (!Number.isSafeInteger(githubUserId) || githubUserId <= 0) return null;
+
+  if (codespacesIdentityCache.size > 512) {
+    for (const [key, value] of codespacesIdentityCache) {
+      if (value.expiresAt <= now) codespacesIdentityCache.delete(key);
+    }
+    if (codespacesIdentityCache.size > 512) {
+      const oldest = codespacesIdentityCache.keys().next().value;
+      if (oldest) codespacesIdentityCache.delete(oldest);
+    }
+  }
+  codespacesIdentityCache.set(tokenHash, {
+    githubUserId,
+    expiresAt: now + CODESPACES_IDENTITY_CACHE_TTL_SECONDS,
+  });
+  return githubUserId;
+}
+
+async function authorizeMcpToken(request: Request, env: Env): Promise<Response> {
+  if (!request.headers.get("Content-Type")?.toLowerCase().startsWith("application/json")) {
+    return json({ error: "Content-Type must be application/json." }, 415);
+  }
+  const authorization = request.headers.get("Authorization") ?? "";
+  const bearer = authorization.match(/^Bearer ([A-Za-z0-9_-]{43,128})$/);
+  const codespacesToken = request.headers.get("X-MouseClick-Codespaces-Token")?.trim() ?? "";
+  if (!bearer || !codespacesToken) return json({ error: "Invalid MCP credentials." }, 401);
+
+  const limitedBody = await readLimitedRequestBody(request, 4096);
+  if (limitedBody instanceof Response) return limitedBody;
+  let body: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(limitedBody.text);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Invalid JSON.");
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return json({ error: "Invalid JSON body." }, 400);
+  }
+  if (Object.keys(body).some((key) => !["codespaceName", "repository"].includes(key)) ||
+      typeof body.codespaceName !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(body.codespaceName) ||
+      typeof body.repository !== "string" || !body.repository.trim() || body.repository.length > 255) {
+    return json({ error: "Invalid Codespace identity." }, 400);
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const token = await env.DB.prepare(
+    "SELECT id, user_id, account_id, github_user_id, codespace_name, repository_full_name, scopes_json, expires_at, revoked_at FROM mcp_tokens WHERE token_hash = ?",
+  ).bind(await sha256(bearer[1]!)).first<{
+    id: string; user_id: string; account_id: string; github_user_id: number;
+    codespace_name: string; repository_full_name: string; scopes_json: string;
+    expires_at: number; revoked_at: number | null;
+  }>();
+  if (!token || token.revoked_at !== null || token.expires_at <= now) {
+    return json({ error: "Invalid or expired MCP token." }, 401);
+  }
+  if (token.codespace_name !== body.codespaceName || token.repository_full_name !== body.repository) {
+    return json({ error: "MCP token is not valid for this Codespace." }, 403);
+  }
+  const rateLimit = await enforceRateLimit(env, "mcp-authorize:" + token.id, 120);
+  if (rateLimit) return rateLimit;
+
+  const githubUserId = await codespacesGitHubUserId(codespacesToken);
+  if (githubUserId === null) return json({ error: "Codespaces GitHub identity could not be verified." }, 401);
+  if (githubUserId !== token.github_user_id) {
+    return json({ error: "Codespaces GitHub identity does not match the token owner." }, 403);
+  }
+
+  await env.DB.prepare("UPDATE mcp_tokens SET last_used_at = ? WHERE id = ? AND revoked_at IS NULL")
+    .bind(now, token.id).run();
+  let scopes: string[];
+  try {
+    const parsed: unknown = JSON.parse(token.scopes_json);
+    scopes = Array.isArray(parsed) && parsed.every((scope) => typeof scope === "string") ? parsed : [];
+  } catch {
+    scopes = [];
+  }
+  if (!scopes.includes("mcp")) return json({ error: "MCP token has no MCP scope." }, 403);
+  return json({
+    userId: token.user_id,
+    accountId: token.account_id,
+    codespaceName: token.codespace_name,
+    repository: token.repository_full_name,
+    scopes,
+    expiresAt: token.expires_at,
+  });
+}
+
 async function me(request: Request, env: Env): Promise<Response> {
   const userId = await currentUser(request, env);
   if (!userId) return json({ error: "Authentication required." }, 401);
@@ -654,6 +878,16 @@ export default {
       const revokeSessionMatch = url.pathname.match(/^\/api\/sessions\/([A-Za-z0-9_-]{16,64})$/);
       if (request.method === "DELETE" && revokeSessionMatch) return await revokeSession(request, env, revokeSessionMatch[1]!);
       if (request.method === "GET" && url.pathname === "/api/activity") return await listActivity(request, env);
+      if (request.method === "POST" && url.pathname === "/api/mcp/authorize") return await authorizeMcpToken(request, env);
+      const revokeMcpTokenMatch = url.pathname.match(/^\/api\/mcp\/tokens\/([A-Za-z0-9_-]{16,64})$/);
+      if (request.method === "DELETE" && revokeMcpTokenMatch) return await revokeMcpToken(request, env, revokeMcpTokenMatch[1]!);
+      const mcpTokensMatch = url.pathname.match(/^\/api\/github\/accounts\/([A-Za-z0-9_-]{12,64})\/codespaces\/([A-Za-z0-9-]{1,64})\/mcp-tokens?$/);
+      if (mcpTokensMatch && request.method === "POST" && url.pathname.endsWith("/mcp-token")) {
+        return await createMcpToken(request, env, mcpTokensMatch[1]!, mcpTokensMatch[2]!);
+      }
+      if (mcpTokensMatch && request.method === "GET" && url.pathname.endsWith("/mcp-tokens")) {
+        return await listMcpTokens(request, env, mcpTokensMatch[1]!, mcpTokensMatch[2]!);
+      }
       const unlinkMatch = url.pathname.match(/^\/api\/github\/accounts\/([A-Za-z0-9_-]{12,64})$/);
       if (request.method === "DELETE" && unlinkMatch) return await unlinkGitHubAccount(request, env, unlinkMatch[1]!);
       const reposMatch = url.pathname.match(/^\/api\/github\/accounts\/([A-Za-z0-9_-]{12,64})\/repositories$/);
