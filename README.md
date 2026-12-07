@@ -42,7 +42,7 @@ The browser is launched headless by default. Set `CLOUDHAND_HEADLESS=false` only
 2. In the terminal, install the browser:
    ```bash
    npm install
-   npx playwright install --with-deps chromium
+   npx playwright install chromium
    ```
 3. Start the MCP server:
    ```bash
