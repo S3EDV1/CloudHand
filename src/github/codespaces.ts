@@ -123,7 +123,7 @@ export async function createCodespace(
   return request<GitHubCodespace>(token, "/user/codespaces", {
     method: "POST",
     body,
-    fetchImpl: options.fetchImpl,
+    ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
   });
 }
 
@@ -134,7 +134,7 @@ export async function getCodespace(
 ): Promise<GitHubCodespace> {
   validateCodespaceName(name);
   return request<GitHubCodespace>(token, `/user/codespaces/${encodeURIComponent(name)}`, {
-    fetchImpl: options.fetchImpl,
+    ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
   });
 }
 
@@ -146,7 +146,7 @@ export async function startCodespace(
   validateCodespaceName(name);
   return request<GitHubCodespace>(token, `/user/codespaces/${encodeURIComponent(name)}/start`, {
     method: "POST",
-    fetchImpl: options.fetchImpl,
+    ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
   });
 }
 
@@ -158,7 +158,7 @@ export async function stopCodespace(
   validateCodespaceName(name);
   return request<GitHubCodespace>(token, `/user/codespaces/${encodeURIComponent(name)}/stop`, {
     method: "POST",
-    fetchImpl: options.fetchImpl,
+    ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
   });
 }
 
@@ -170,6 +170,6 @@ export async function deleteCodespace(
   validateCodespaceName(name);
   await request<void>(token, `/user/codespaces/${encodeURIComponent(name)}`, {
     method: "DELETE",
-    fetchImpl: options.fetchImpl,
+    ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
   });
 }
