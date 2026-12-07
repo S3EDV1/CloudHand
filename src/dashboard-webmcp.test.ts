@@ -61,11 +61,11 @@ test("dashboard WebMCP registers read-only tools only for authenticated live dat
   ]);
 
   const accounts = await harness.registered.get("mouseclick_list_github_accounts").execute({});
-  assert.deepEqual(accounts, [{ id: "gh-1", login: "owner", primary: true }, { id: "gh-2", login: "linked", primary: false }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(accounts)), [{ id: "gh-1", login: "owner", primary: true }, { id: "gh-2", login: "linked", primary: false }]);
   assert.equal(JSON.stringify(accounts).includes("must-not-leak"), false);
 
   const workspaces = await harness.registered.get("mouseclick_list_workspaces").execute({});
-  assert.deepEqual(workspaces, [{
+  assert.deepEqual(JSON.parse(JSON.stringify(workspaces)), [{
     id: "ws-1",
     name: "project-space",
     repository: "owner/project",
@@ -75,7 +75,7 @@ test("dashboard WebMCP registers read-only tools only for authenticated live dat
   assert.equal(JSON.stringify(workspaces).includes("must-not-leak"), false);
 
   const overview = await harness.registered.get("mouseclick_get_overview").execute({});
-  assert.deepEqual(overview, { accounts: 2, workspaces: 1, running: 1, stopped: 0 });
+  assert.deepEqual(JSON.parse(JSON.stringify(overview)), { accounts: 2, workspaces: 1, running: 1, stopped: 0 });
 });
 
 test("dashboard WebMCP unregisters tools when live authentication is lost", () => {
