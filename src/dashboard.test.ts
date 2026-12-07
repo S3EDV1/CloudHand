@@ -8,6 +8,7 @@ const dashboardRoot = resolve(process.cwd(), "dashboard");
 const html = readFileSync(resolve(dashboardRoot, "index.html"), "utf8");
 const css = readFileSync(resolve(dashboardRoot, "styles.css"), "utf8");
 const clientScript = readFileSync(resolve(dashboardRoot, "app.js"), "utf8");
+const webmcpScript = readFileSync(resolve(dashboardRoot, "webmcp.js"), "utf8");
 
 test("dashboard static entry point references its local assets and key controls", () => {
   assert.match(html, /href="\.\/styles\.css"/);
@@ -68,4 +69,24 @@ test("dashboard exposes working activity and session management views in every l
 test("dashboard applies management translations when the user changes language", () => {
   assert.match(clientScript, /managementTranslations\[language\]\?\.\[key\]/);
   assert.match(clientScript, /if \(key && \(translations\[language\]\?\.\[key\] \|\| managementTranslations\[language\]\?\.\[key\]\)\)/);
+});
+
+test("dashboard loads its native WebMCP adapter before the main application", () => {
+  const webmcpIndex = html.indexOf('<script src="./webmcp.js" defer></script>');
+  const appIndex = html.indexOf('<script src="./app.js" defer></script>');
+  assert.ok(webmcpIndex >= 0 && appIndex > webmcpIndex);
+  assert.doesNotThrow(() => new Script(webmcpScript, { filename: "dashboard/webmcp.js" }));
+  assert.match(clientScript, /syncDashboardWebMcp/);
+});
+
+test("dashboard WebMCP exposes only read-only data and never exposes demo mode", () => {
+  for (const toolName of [
+    "mouseclick_get_overview",
+    "mouseclick_list_github_accounts",
+    "mouseclick_list_workspaces",
+  ]) assert.ok(webmcpScript.includes(toolName));
+
+  assert.match(webmcpScript, /snapshot\?\.mode !== "live"/);
+  assert.match(webmcpScript, /readOnlyHint: true/);
+  assert.doesNotMatch(webmcpScript, /accessToken|refreshToken|createCodespace|startCodespace|stopCodespace/);
 });
