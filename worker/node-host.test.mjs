@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { createControlPlaneServer } from "./node-host.mjs";
+import { encryptSecret, sha256 } from "./dist/index.js";
 
 const testOptions = (directory) => ({
   appBaseUrl: "http://localhost:8787",
@@ -357,6 +358,98 @@ test("portable Node host safely reapplies the session identifier migration on re
   } finally {
     if (first) await first.close();
     if (second) await second.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+
+test("GitHub OAuth callback creates a session with an opaque session identifier", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "mouseclick-oauth-session-"));
+  const options = testOptions(directory);
+  const app = await createControlPlaneServer(options);
+  const originalFetch = globalThis.fetch;
+  let database;
+  try {
+    globalThis.fetch = async (input) => {
+      const url = String(input);
+      if (url === "https://github.com/login/oauth/access_token") {
+        return new Response(JSON.stringify({
+          access_token: "github-access-token",
+          token_type: "bearer",
+          expires_in: 3600,
+          refresh_token: "github-refresh-token",
+          refresh_token_expires_in: 86400,
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url === "https://api.github.com/user") {
+        return new Response(JSON.stringify({
+          id: 123456,
+          login: "mouseclick-oauth-test",
+          avatar_url: "https://avatars.example.test/123456",
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      throw new Error(`Unexpected GitHub request: ${url}`);
+    };
+
+    await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+    const address = app.server.address();
+    assert.ok(address && typeof address === "object");
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+    const now = Math.floor(Date.now() / 1000);
+    const state = "oauth-state-for-session-regression-test";
+    const browserBinding = "oauth-browser-binding-regression-test";
+    const transactionId = "oauth-transaction-session-test";
+    const verifierCiphertext = await encryptSecret("pkce-verifier-for-test", options.tokenEncryptionKey);
+
+    database = new DatabaseSync(options.dbPath);
+    database.prepare(
+      "INSERT INTO oauth_transactions (id, state_hash, browser_binding_hash, verifier_ciphertext, mode, user_id, expires_at, created_at) VALUES (?, ?, ?, ?, 'login', NULL, ?, ?)",
+    ).run(
+      transactionId,
+      await sha256(state),
+      await sha256(browserBinding),
+      verifierCiphertext,
+      now + 600,
+      now,
+    );
+
+    const callback = await fetch(
+      `${baseUrl}/auth/github/callback?state=${encodeURIComponent(state)}&code=test-authorization-code`,
+      {
+        redirect: "manual",
+        headers: { Cookie: `__Host-mouseclick_oauth_${transactionId}=${browserBinding}` },
+      },
+    );
+    assert.equal(callback.status, 302);
+
+    const cookies = callback.headers.getSetCookie();
+    const sessionCookie = cookies.find((cookie) => cookie.startsWith("__Host-mouseclick_session="));
+    assert.ok(sessionCookie, "OAuth callback should set a MouseClick session cookie");
+    const rawSession = sessionCookie.split(";", 1)[0].split("=", 2)[1];
+    assert.ok(rawSession);
+
+    const tokenHash = createHash("sha256").update(rawSession).digest("base64url");
+    const session = database.prepare(
+      "SELECT user_id, expires_at FROM sessions WHERE token_hash = ?",
+    ).get(tokenHash);
+    assert.ok(session, "OAuth callback should persist the session");
+    const identifier = database.prepare(
+      "SELECT session_id FROM session_identifiers WHERE token_hash = ?",
+    ).get(tokenHash);
+    assert.match(identifier?.session_id ?? "", /^[a-f0-9]{32}$/);
+
+    const listed = await fetch(`${baseUrl}/api/sessions`, {
+      headers: { Cookie: `__Host-mouseclick_session=${rawSession}` },
+    });
+    assert.equal(listed.status, 200);
+    const payload = await listed.json();
+    assert.equal(payload.sessions.length, 1);
+    assert.equal(payload.sessions[0].sessionId, identifier.session_id);
+    assert.equal(payload.sessions[0].isCurrent, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+    database?.close();
+    await app.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
