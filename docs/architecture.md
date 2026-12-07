@@ -117,7 +117,7 @@ Implemented in the open PR stack:
 
 Still required before production:
 - Live GitHub OAuth, refresh-token rotation, token revocation, and Codespaces lifecycle tests against a configured GitHub App.
-- Trusted-edge rate limits for unauthenticated OAuth start/callback routes; do not trust arbitrary client-supplied IP headers.
+- Proxy-aware per-client rate limits for Node-host deployments behind a reverse proxy; the Node host uses its immediate socket peer and does not trust arbitrary client-supplied IP headers.
 - An explicit audit-event retention policy and cleanup process; expired OAuth transactions, sessions, and rate-limit buckets are currently cleaned opportunistically.
 - Individual-session revocation and session-management audit events.
 - Authenticated remote MCP transport with short-lived workspace-scoped credentials, process/resource isolation, origin checks, rate limits, and cross-tenant tests. Do not expose the current stdio server over HTTP as-is.
