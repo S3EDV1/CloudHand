@@ -11,7 +11,7 @@ export type DesktopCommandRunner = (
 ) => Promise<{ stdout: string; stderr: string }>;
 
 export interface DesktopSessionOptions {
-  display?: string | (() => string | undefined);
+  display?: string | (() => string | undefined) | undefined;
   runCommand?: DesktopCommandRunner;
 }
 
