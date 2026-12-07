@@ -106,6 +106,7 @@ npm run start:http
 
 3. Configure your MCP client to use `https://YOUR-CODESPACE-PORT-URL/mcp` with the HTTP Bearer token from `MOUSECLICK_MCP_TOKEN`.
 4. If the client sends an `Origin` header, set `MOUSECLICK_MCP_ALLOWED_ORIGINS` to its exact origin before starting the server. Requests without an Origin header are allowed.
+5. The Origin allowlist is a request-origin check, not CORS support. Browser-based cross-origin MCP clients are not supported yet; use a native MCP client or a same-origin proxy.
 
 Security boundaries:
 - The forwarded Codespaces port is configured as **private**.
