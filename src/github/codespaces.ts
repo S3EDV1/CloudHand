@@ -94,7 +94,7 @@ export async function listCodespaces(
   const result = await request<{ codespaces: GitHubCodespace[] }>(
     token,
     `/user/codespaces?${query.toString()}`,
-    { fetchImpl: options.fetchImpl },
+    { ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) },
   );
   if (!Array.isArray(result.codespaces)) throw new Error("GitHub returned an invalid Codespaces list.");
   return result.codespaces;
