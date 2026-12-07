@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FastMCP, type McpContext } from "@prefecthq/fastmcp-ts/server";
+import { WorkspaceRuntimeRegistry } from "./runtime/workspace-runtime.js";
+import { createAuthenticatedRuntimeResolver } from "./runtime/authenticated-runtime-resolver.js";
 import { WorkspaceRuntime } from "./runtime/workspace-runtime.js";
 import { createMouseClickServer } from "./server.js";
 
 test("MouseClick factory creates distinct FastMCP server and workspace runtime objects", async () => {
-  const firstRuntime = new WorkspaceRuntime({ userId: "test-user", workspaceId: "first", display: ":1" });
-  const secondRuntime = new WorkspaceRuntime({ userId: "test-user", workspaceId: "second", display: ":2" });
+  const firstRuntime = new WorkspaceRuntime({ workspaceId: "first", display: ":1" });
+  const secondRuntime = new WorkspaceRuntime({ workspaceId: "second", display: ":2" });
   const first = createMouseClickServer({ runtime: firstRuntime });
   const second = createMouseClickServer({ runtime: secondRuntime });
 
@@ -25,7 +27,7 @@ test("MouseClick factory creates distinct FastMCP server and workspace runtime o
 });
 
 test("FastMCP server registers the complete browser and desktop tool contract", async () => {
-  const runtime = new WorkspaceRuntime({ userId: "test-user", workspaceId: "test-workspace", display: ":3" });
+  const runtime = new WorkspaceRuntime({ workspaceId: "test-workspace", display: ":3" });
   const server = createMouseClickServer({ runtime });
   try {
     const registeredTools = Reflect.get(server, "_tools") as Map<string, unknown>;
@@ -53,21 +55,25 @@ test("FastMCP server registers the complete browser and desktop tool contract", 
   }
 });
 
-test("MCP tool calls resolve a runtime from verified request context, never tool arguments", async () => {
+test("MCP tool calls resolve one shared workspace runtime for authorized members", async () => {
   const seenUsers: string[] = [];
-  const runtimeA = {
-    browser: { openPage: async () => "runtime-a" },
+  const sharedRuntime = {
+    identity: { workspaceId: "shared-workspace" },
+    browser: { openPage: async () => "shared-workspace-runtime" },
+    close: async () => undefined,
   } as unknown as WorkspaceRuntime;
-  const runtimeB = {
-    browser: { openPage: async () => "runtime-b" },
-  } as unknown as WorkspaceRuntime;
-  const server = createMouseClickServer({
-    resolveRuntime: (context) => {
-      const userId = String(context.auth?.claims.userId ?? "");
-      seenUsers.push(userId);
-      return userId === "user-a" ? runtimeA : runtimeB;
-    },
+  const registry = new WorkspaceRuntimeRegistry({
+    createRuntime: () => sharedRuntime,
   });
+  const authorizedUsers = new Set(["user-a", "user-b"]);
+  const resolveRuntime = createAuthenticatedRuntimeResolver(
+    registry,
+    async (_context, userId, workspaceId) => {
+      seenUsers.push(userId);
+      return workspaceId === "shared-workspace" && authorizedUsers.has(userId);
+    },
+  );
+  const server = createMouseClickServer({ resolveRuntime });
 
   const callAs = (userId: string) => server._dispatchTool(
     "browser_open",
@@ -76,7 +82,7 @@ test("MCP tool calls resolve a runtime from verified request context, never tool
       auth: {
         token: "verified-test-token",
         scopes: ["mcp"],
-        claims: { userId, workspaceId: "same-workspace-name" },
+        claims: { userId, workspaceId: "shared-workspace" },
       },
       requestId: `request-${userId}`,
     } as unknown as McpContext,
@@ -84,10 +90,15 @@ test("MCP tool calls resolve a runtime from verified request context, never tool
 
   try {
     const [first, second] = await Promise.all([callAs("user-a"), callAs("user-b")]);
-    assert.match(JSON.stringify(first), /runtime-a/);
-    assert.match(JSON.stringify(second), /runtime-b/);
+    assert.match(JSON.stringify(first), /shared-workspace-runtime/);
+    assert.match(JSON.stringify(second), /shared-workspace-runtime/);
     assert.deepEqual(seenUsers.sort(), ["user-a", "user-b"]);
+
+    authorizedUsers.delete("user-a");
+    await assert.rejects(callAs("user-a"), /not authorized/i);
+    assert.equal(registry.get({ workspaceId: "shared-workspace" }), sharedRuntime);
   } finally {
     await server.close();
+    await registry.closeAll();
   }
 });
