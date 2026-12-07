@@ -21,6 +21,7 @@ test("FastMCP server registers the complete existing browser and desktop tool co
   assert.deepEqual([...registeredTools.keys()].sort(), [
     "browser_click",
     "browser_close",
+    "browser_discover_webmcp_tools",
     "browser_get_state",
     "browser_open",
     "browser_press_key",
