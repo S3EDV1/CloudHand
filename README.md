@@ -15,6 +15,12 @@ MouseClick is a self-hostable cloud computer that AI assistants can control thro
 - Multi-tenant access is denied by default. Authentication and authorization are separate checks.
 - No public multi-user deployment until tenant isolation, browser network restrictions, viewer authentication, and cross-user tests are complete.
 
+## Requirements
+
+- Node.js **24.15.0 or newer**. The self-hosted control plane uses Node's built-in `node:sqlite` and enforces this minimum at startup.
+- Linux with a virtual display and desktop utilities (`Xvfb`, `xdotool`, and `scrot`) for mouse, keyboard, and screenshot control.
+- WebMCP is optional and experimental. Unsupported browsers continue through Playwright and desktop controls.
+
 ## MCP implementation
 
 The redesign uses `@prefecthq/fastmcp-ts`, Prefect's official TypeScript counterpart to its Python FastMCP framework. The current migration keeps the existing TypeScript/Node browser and desktop adapters; it does not port the project to Python just to use the Python package.
