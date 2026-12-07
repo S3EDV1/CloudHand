@@ -21,6 +21,7 @@ export class WorkspaceRuntime {
   private displayResolved = false;
   private resolvedDisplay: string | undefined;
   private readonly displayProvider: () => string | undefined;
+  private readonly closeDisplay: (() => Promise<void>) | undefined;
 
   constructor(options: WorkspaceRuntimeOptions) {
     const workspaceId = options.workspaceId.trim();
@@ -28,6 +29,7 @@ export class WorkspaceRuntime {
 
     this.identity = Object.freeze({ workspaceId });
     const configuredDisplay = options.display;
+    this.closeDisplay = options.closeDisplay;
     this.displayProvider = () => {
       if (!this.displayResolved) {
         const candidate = typeof configuredDisplay === "function"
@@ -56,7 +58,11 @@ export class WorkspaceRuntime {
   }
 
   close(): Promise<void> {
-    if (!this.closePromise) this.closePromise = this.browser.closeRuntime();
+    if (!this.closePromise) {
+      this.closePromise = this.browser.closeRuntime().finally(async () => {
+        await this.closeDisplay?.();
+      });
+    }
     return this.closePromise;
   }
 }
