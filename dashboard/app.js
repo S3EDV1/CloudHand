@@ -104,9 +104,10 @@ function timeAgo(value) {
   try { return new Intl.RelativeTimeFormat(language, { numeric: "auto" }).format(Math.round(seconds / (Math.abs(seconds) < 3600 ? 60 : Math.abs(seconds) < 86400 ? 3600 : 86400)), Math.abs(seconds) < 3600 ? "minute" : Math.abs(seconds) < 86400 ? "hour" : "day"); }
   catch { return date.toLocaleDateString(); }
 }
-function makeCell(text, className = "") {
+function makeCell(text, className = "", label = "") {
   const cell = document.createElement("td");
   if (className) cell.className = className;
+  if (label) cell.dataset.label = label;
   cell.textContent = text || "—";
   return cell;
 }
@@ -127,13 +128,15 @@ function renderWorkspaces() {
     const name = document.createElement("span");
     name.textContent = workspace.name || "Codespace";
     nameWrap.append(symbol, name);
+    nameCell.dataset.label = t("workspaceName");
     nameCell.append(nameWrap);
     row.append(nameCell);
-    row.append(makeCell(workspace.repository?.full_name || workspace.repository_name || "—", "repo-name"));
+    row.append(makeCell(workspace.repository?.full_name || workspace.repository_name || "—", "repo-name", t("repository")));
     const statusCell = document.createElement("td");
     const status = document.createElement("span");
     status.className = "status-pill " + statusClass(workspace.state);
     status.textContent = statusLabel(workspace.state);
+    statusCell.dataset.label = t("status");
     statusCell.append(status);
     row.append(statusCell);
     row.append(makeCell(timeAgo(workspace.last_used_at || workspace.updated_at)));
@@ -146,6 +149,7 @@ function renderWorkspaces() {
     action.dataset.action = isRunning(workspace.state) ? "stop" : "start";
     action.textContent = busyNames.has(workspace.name) ? t("loading") : isRunning(workspace.state) ? t("stop") : t("start");
     action.disabled = busyNames.has(workspace.name) || isStarting(workspace.state);
+    actionCell.dataset.label = t("actions");
     actionCell.append(action);
     row.append(actionCell);
     tbody.append(row);
@@ -412,7 +416,16 @@ document.querySelectorAll(".nav-item").forEach((item) => item.addEventListener("
   activateView(item.dataset.view);
   $("#sidebar").classList.remove("open");
 }));
-$("#mobile-menu").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
+$("#mobile-menu").addEventListener("click", () => {
+  const isOpen = $("#sidebar").classList.toggle("open");
+  $("#mobile-menu").setAttribute("aria-expanded", String(isOpen));
+});
+document.addEventListener("click", (event) => {
+  if (!$("#sidebar").classList.contains("open")) return;
+  if (event.target.closest("#sidebar") || event.target.closest("#mobile-menu")) return;
+  $("#sidebar").classList.remove("open");
+  $("#mobile-menu").setAttribute("aria-expanded", "false");
+});
 document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeCreateModal(); });
 
 applyLanguage();
