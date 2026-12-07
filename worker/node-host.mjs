@@ -28,7 +28,7 @@ function createD1CompatibleDatabase(database) {
           return statement.get(...values) ?? null;
         },
         async run() {
-          if (/^\\s*SELECT\\b/i.test(query)) {
+          if (/^\s*SELECT\b/i.test(query)) {
             const results = statement.all(...values);
             return { results, success: true, meta: { changes: 0 } };
           }
