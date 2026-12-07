@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
-  pull_request:
     branches: [main]
+  pull_request:
+    branches: ["**"]
 
 permissions:
   contents: read
@@ -32,4 +32,4 @@ jobs:
       - name: Build
         run: npm run build
       - name: Build Codespaces container image
-        run: docker build -f .devcontainer/Dockerfile -t cloudhand-devcontainer .devcontainer
+        run: docker build -f .devcontainer/Dockerfile -t mouseclick-devcontainer .devcontainer

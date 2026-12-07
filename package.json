@@ -1,8 +1,8 @@
 {
-  "name": "cloudhand-mcp",
+  "name": "mouseclick-mcp",
   "version": "0.1.0",
   "private": false,
-  "description": "A cloud-hosted computer control MCP server.",
+  "description": "MouseClick cloud computer control MCP server.",
   "type": "module",
   "engines": {
     "node": ">=22"

@@ -1,8 +1,8 @@
-# CloudHand
+# MouseClick
 
 **Your AI's cloud computer.**
 
-CloudHand is an experimental, self-hostable computer environment exposed to AI assistants through the Model Context Protocol (MCP). The long-term goal is a separate Linux cloud desktop with a real browser, screen visibility, mouse, keyboard, and persistent workspace. It does **not** control your personal computer.
+MouseClick is an experimental, self-hostable computer environment exposed to AI assistants through the Model Context Protocol (MCP). The long-term goal is a separate Linux cloud desktop with a real browser, screen visibility, mouse, keyboard, and persistent workspace. It does **not** control your personal computer.
 
 > **Status: early prototype.** Browser automation and basic virtual-desktop mouse/keyboard tools are implemented. The Codespaces desktop preview is experimental; durable persistence, production-grade isolation, action confirmations, and hardened remote deployment are not complete yet.
 
@@ -34,7 +34,7 @@ The MCP server currently provides:
 | `desktop_press_key` | Press a key or shortcut |
 | `desktop_screenshot` | Capture the full virtual desktop |
 
-The browser is launched headless by default. Set `CLOUDHAND_HEADLESS=false` only when a graphical display is available.
+The browser is launched headless by default. Set `CLOUDHAND_HEADLESS=false` only when a graphical display is available. The `CLOUDHAND_*` environment variable prefix is retained temporarily for compatibility with existing Codespaces.
 
 ## Run in GitHub Codespaces
 
@@ -59,10 +59,10 @@ The Dev Container includes an experimental XFCE + Xvfb + x11vnc + noVNC setup. I
 1. Start the virtual desktop in a terminal:
    ```bash
    export CLOUDHAND_VNC_PASSWORD='use-a-long-random-password'
-   cloudhand-start-desktop
+   mouseclick-start-desktop
    ```
 2. Open the forwarded **6080** port in the Codespaces Ports tab. Keep its visibility **Private** and enter the VNC password.
-3. In a second terminal, start CloudHand with a visible browser:
+3. In a second terminal, start MouseClick with a visible browser:
    ```bash
    DISPLAY=:1 CLOUDHAND_HEADLESS=false npm start
    ```
@@ -89,7 +89,7 @@ See [docs/architecture.md](docs/architecture.md) for the staged design, trade-of
 
 GitHub Free personal accounts currently include 120 compute hours and 15 GB-month of Codespaces storage per month. Compute usage is multiplied by the selected machine's core multiplier; a 2-core Codespace consumes the quota at twice wall-clock time. Once included quota is exhausted, usage is blocked if no payment method is configured. See the [official Codespaces billing documentation](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces).
 
-CloudHand will not enable paid billing or ask users to add a payment method. Codespaces should be stopped when not in use. This makes it suitable for development and short sessions, not a permanently running cloud computer.
+MouseClick will not enable paid billing or ask users to add a payment method. Codespaces should be stopped when not in use. This makes it suitable for development and short sessions, not a permanently running cloud computer.
 
 ## Security
 
