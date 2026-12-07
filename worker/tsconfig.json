@@ -10,5 +10,5 @@
     "exactOptionalPropertyTypes": true,
     "skipLibCheck": true
   },
-  "include": ["src/index.ts"]
+  "include": ["src/index.ts", "src/mcp-worker.ts"]
 }
