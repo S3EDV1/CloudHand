@@ -34,6 +34,7 @@ export interface AuthenticatedMcpHandlerOptions {
   allowedOrigins?: string[];
   maxBodyBytes?: number;
   maxRequestsPerMinute?: number;
+  now?: () => number;
   serverFactory?: () => McpServer;
 }
 
@@ -117,7 +118,8 @@ export async function createAuthenticatedMcpHandler(
   };
   const authenticate = requireBearerAuth({ verifier, requiredScopes: ["mcp"] });
   const handler = createMcpHandler(options.serverFactory ?? createMouseClickServer);
-  let windowStart = Math.floor(Date.now() / 60_000);
+  const now = options.now ?? Date.now;
+  let windowStart = Math.floor(now() / 60_000);
   let requestCount = 0;
 
   return {
@@ -142,7 +144,7 @@ export async function createAuthenticatedMcpHandler(
       const authInfo = await authenticate(request);
       if (authInfo instanceof Response) return authInfo;
 
-      const currentWindow = Math.floor(Date.now() / 60_000);
+      const currentWindow = Math.floor(now() / 60_000);
       if (currentWindow !== windowStart) {
         windowStart = currentWindow;
         requestCount = 0;
