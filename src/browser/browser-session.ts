@@ -33,8 +33,11 @@ export class BrowserSession {
       this.page = undefined;
     }
 
+    const activeBrowser = this.browser;
+    if (!activeBrowser) throw new Error("Browser failed to initialize.");
+
     if (!this.context) {
-      this.context = await this.browser.newContext({
+      this.context = await activeBrowser.newContext({
         viewport: { width: 1365, height: 900 },
         acceptDownloads: false,
       });
@@ -49,12 +52,17 @@ export class BrowserSession {
       });
     }
 
+    const activeContext = this.context;
+    if (!activeContext) throw new Error("Browser context failed to initialize.");
+
     if (!this.page || this.page.isClosed()) {
-      this.page = await this.context.newPage();
+      this.page = await activeContext.newPage();
       this.page.setDefaultTimeout(10_000);
     }
 
-    return this.page;
+    const activePage = this.page;
+    if (!activePage) throw new Error("Browser page failed to initialize.");
+    return activePage;
   }
 
   async openPage(input: string): Promise<string> {
