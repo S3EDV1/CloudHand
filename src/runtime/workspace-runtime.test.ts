@@ -64,8 +64,8 @@ test("closing a user removes only that user's workspaces", async () => {
 });
 
 test("runtime rejects blank identities and registry rejects mismatched factory identity", async () => {
-  assert.throws(() => new WorkspaceRuntime({ userId: " ", workspaceId: "workspace" }), /userId/i);
-  assert.throws(() => new WorkspaceRuntime({ userId: "user", workspaceId: " " }), /workspaceId/i);
+  assert.throws(() => new WorkspaceRuntime({ userId: " ", workspaceId: "workspace", display: ":test" }), /userId/i);
+  assert.throws(() => new WorkspaceRuntime({ userId: "user", workspaceId: " ", display: ":test" }), /workspaceId/i);
 
   const registry = new WorkspaceRuntimeRegistry({
     createRuntime: (_identity: WorkspaceRuntimeIdentity) =>
