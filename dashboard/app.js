@@ -211,12 +211,14 @@ function render() {
 }
 async function loadWorkspacesForAccounts() {
   if (mode !== "live") return;
+  if (!activeAccountId) {
+    workspaces = [];
+    render();
+    return;
+  }
   try {
-    const results = await Promise.all(accounts.map(async (account) => {
-      const data = await api("/api/github/accounts/" + encodeURIComponent(account.id) + "/codespaces?page=1");
-      return (data?.codespaces || []).map((item) => ({ ...item, accountId: account.id }));
-    }));
-    workspaces = results.flat();
+    const data = await api("/api/github/accounts/" + encodeURIComponent(activeAccountId) + "/codespaces?page=1");
+    workspaces = (data?.codespaces || []).map((item) => ({ ...item, accountId: activeAccountId }));
     render();
   } catch (error) {
     showToast(error.message || t("actionFailed"), true);
