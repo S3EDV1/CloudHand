@@ -74,7 +74,7 @@ test("bounds the total metadata returned by an external page", () => {
     name: "large_" + index,
     description: "A valid tool",
     origin: "https://example.com",
-    inputSchema: { type: "object", description: "x".repeat(12_000) },
+    inputSchema: { type: "object", description: "x".repeat(15_000) },
   }));
   assert.throws(() => normalizeDiscoveredTools(tools, pageUrl), /total metadata/i);
 });
