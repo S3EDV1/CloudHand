@@ -145,7 +145,6 @@ export async function createAuthenticatedMcpHandler(
     ...(!options.tokenClaims?.workspaceId ? { workspaceId: "single-workspace-preview" } : {}),
   };
   const runtime = options.runtime ?? new WorkspaceRuntime({
-    userId: "local-preview",
     workspaceId: "single-workspace-preview",
     display: () => process.env.DISPLAY,
     display: () => process.env.DISPLAY,
