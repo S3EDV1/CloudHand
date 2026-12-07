@@ -1,9 +1,12 @@
 {
   "name": "CloudHand",
   "build": {
-    "dockerfile": "Dockerfile"
+    "dockerfile": "Dockerfile",
+    "context": ".devcontainer"
   },
-  "forwardPorts": [6080],
+  "forwardPorts": [
+    6080
+  ],
   "portsAttributes": {
     "6080": {
       "label": "CloudHand remote desktop (planned)",
