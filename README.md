@@ -58,6 +58,12 @@ npm start
 
 Connect it to an MCP host that can launch local stdio servers inside the same Codespace. A Codespace does not automatically make its MCP server available to ChatGPT. Remote Streamable HTTP is available only as a private single-workspace preview. It is not ready for public or multi-user hosting.
 
+## WebMCP compatibility
+
+MouseClick uses native `document.modelContext` when the active browser page exposes it. The dashboard registers a small set of read-only tools only after a live GitHub-backed sign-in; preview/demo data is never exposed. The workspace MCP server can discover tools announced by the active website through `browser_discover_webmcp_tools`, but discovery does not execute them.
+
+WebMCP is an experimental Community Group draft, not a W3C Standard, and browser support is not universal. When the API is unavailable, the existing Playwright and desktop controls remain available. Website-provided tool names, descriptions, schemas, annotations, and results are untrusted. External tool execution remains disabled until MouseClick has a trusted user-confirmation flow; website tools cannot access MouseClick account or workspace management APIs.
+
 ## Current browser and desktop tools
 
 | Tool | Purpose |
