@@ -68,3 +68,12 @@ The private HTTP preview can be configured with trusted token claims for one loc
 - A failed operation releases the queue; runtime shutdown waits for active work and closes resources exactly once.
 - Missing authentication, missing `mcp` scope, missing identity claims, and mismatched factory identities fail closed.
 - MCP tools resolve runtime only from verified user/workspace claims; input arguments cannot switch users or workspaces.
+
+
+## Session timer and safe shutdown
+
+The session timer design is documented in [session-timer-and-graceful-stop.md](./session-timer-and-graceful-stop.md). The deadline must be enforced outside the Codespace, using a SQLite-backed Durable Object Alarm on Cloudflare Free rather than a timer running inside the Codespace.
+
+Expiry must not call GitHub Stop immediately. It first blocks new workspace operations, drains in-flight work, requests a filesystem save without Git commit/push, and waits for a verified acknowledgement from the exact workspace runtime. Only then may the control plane stop the Codespace. If the runtime or save acknowledgement is unavailable, the state becomes `needs_attention`; the environment is not force-stopped and MouseClick must not claim the work was saved.
+
+This flow is still a design gate, not an implemented feature. It depends on the separate authenticated control-plane MCP endpoint and per-user runtime control channel described above. Do not expose timer controls as operational until those components and end-to-end tests exist.
