@@ -281,7 +281,7 @@ export async function createNodeMcpHttpServer() {
         const webRequest = new Request(new URL(request.url ?? "/", parsedOrigin.origin), {
           method: request.method ?? "GET",
           headers,
-          ...(body?.byteLength ? { body } : {}),
+          ...(body?.byteLength ? { body: body.toString("utf8") } : {}),
         });
         await writeWebResponse(await handler.fetch(webRequest), response);
       } catch (error) {
