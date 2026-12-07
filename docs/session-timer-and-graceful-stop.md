@@ -78,6 +78,17 @@ That bridge must:
 
 The current repository has no production per-user MCP credential issuer or authenticated runtime control channel. Therefore the full unattended timer-to-save-to-stop flow is not implemented yet. Do not expose a timer UI as operational until the bridge and end-to-end tests exist.
 
+## Platform references checked for this design
+
+- [GitHub Codespaces default environment variables](https://docs.github.com/en/codespaces/developing-in-a-codespace/default-environment-variables-for-your-codespace) documents `CODESPACE_NAME`, `GITHUB_TOKEN`, and `GITHUB_USER`.
+- [Security in GitHub Codespaces](https://docs.github.com/en/codespaces/reference/security-in-github-codespaces) documents that the token represents the user, is assigned when a Codespace is created or restarted, and has repository-dependent permissions.
+- [GitHub Codespaces REST API](https://docs.github.com/en/rest/codespaces/codespaces) documents the per-user Codespaces lookup and lifecycle endpoints.
+- [Cloudflare Durable Object Alarms](https://developers.cloudflare.com/durable-objects/api/alarms/) documents one alarm per object and at-least-once delivery with retries.
+- [Cloudflare SQLite-backed Durable Object Storage](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) documents the storage APIs available to SQLite-backed classes.
+- [Cloudflare Durable Object testing](https://developers.cloudflare.com/durable-objects/examples/testing-with-durable-objects/) documents the Vitest integration for testing storage, RPC, and alarms.
+
+These references establish the platform APIs described here. They do not establish the missing per-Codespace instance attestation or prove a production runtime bridge.
+
 ## Verification gates
 
 - Timer survives Worker and Durable Object restarts.
