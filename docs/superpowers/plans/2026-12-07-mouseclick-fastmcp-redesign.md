@@ -95,9 +95,10 @@ Acceptance: documented threat model and security tests cover the identified path
 3. Add tests for tool registration lifecycle, role scoping, signed-out behavior, and demo-mode behavior.
 4. Add active-page WebMCP discovery to the workspace browser. Preserve tool origin and page identity, bound tool count/schema sizes, and default to same-origin descendants only.
 5. Treat page tool metadata and results as untrusted. Re-discover before execution and reject stale/page-changed tools. Do not use site-provided annotations as authorization.
-6. Keep external website tool execution disabled for state-changing/consequential operations until a trusted dashboard confirmation flow exists. Do not let page tools reach MouseClick management APIs.
-7. Verify unsupported-browser fallback keeps existing Playwright/DOM and desktop tools working; add tests for no API, malformed metadata, origin changes, and tool removal.
-8. Document current WebMCP draft status and browser support limits.
+6. Build a trusted one-time approval flow outside the external page: persist a pending request bound to the authenticated user, project, workspace, page origin, tool name, exact argument digest, and short expiry; show the untrusted page/tool metadata and arguments in the dashboard; require an explicit approve or deny action from an authorized user.
+7. Add a separate MCP execution operation that consumes the one-time approval, re-discovers the tool, verifies the active page/origin and exact argument digest have not changed, and rejects replay, expiry, navigation, revocation, or cross-workspace attempts. Every external website tool call requires approval; site annotations never bypass it.
+8. Do not let page tools reach MouseClick management APIs. Verify unsupported-browser fallback keeps existing Playwright/DOM and desktop tools working; add tests for no API, malformed metadata, origin changes, tool removal, spoofed approvals, replay, and expiry.
+9. Document current WebMCP draft status and browser support limits.
 
 Acceptance: dashboard read-only tools are live-user and role-scoped; external-page discovery is origin-bound and untrusted; no external tool can bypass user confirmation or reach management APIs; unsupported browsers keep the existing automation path.
 
