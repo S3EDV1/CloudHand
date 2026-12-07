@@ -43,6 +43,7 @@ test("dashboard adapts navigation and workspace rows for tablet and phone widths
   assert.match(css, /#theme-toggle/);
   assert.match(css, /min-height: 44px/);
   assert.match(html, /aria-controls="sidebar" aria-expanded="false"/);
+  assert.match(clientScript, /setAttribute\("aria-expanded", "false"\)/);
   for (const label of ["workspaceName", "repository", "status", "actions"]) {
     assert.ok(clientScript.includes('t("' + label + '")'), "missing responsive cell label: " + label);
   }
