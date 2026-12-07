@@ -175,6 +175,7 @@ test("Node HTTP adapter forwards an authenticated MCP initialize request", async
       }),
     });
     assert.equal(response.status, 200);
+    await response.body?.cancel();
   } finally {
     if (app) await app.close();
     for (const name of names) {
