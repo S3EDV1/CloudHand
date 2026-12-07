@@ -185,3 +185,25 @@ test("Node HTTP adapter forwards an authenticated MCP initialize request", async
     }
   }
 });
+
+
+test("remote MCP rate limit applies only after bearer authentication", async () => {
+  const handler = await createAuthenticatedMcpHandler({
+    ...options,
+    maxRequestsPerMinute: 1,
+    serverFactory: createTestServer,
+  });
+  try {
+    const invalid = await handler.fetch(initializeRequest({ Authorization: "Bearer invalid-token" }));
+    assert.equal(invalid.status, 401);
+
+    const valid = await handler.fetch(initializeRequest({ Authorization: `Bearer ${TOKEN}` }));
+    assert.equal(valid.status, 200);
+
+    const limited = await handler.fetch(initializeRequest({ Authorization: `Bearer ${TOKEN}` }));
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers.get("retry-after"), "60");
+  } finally {
+    await handler.close();
+  }
+});
