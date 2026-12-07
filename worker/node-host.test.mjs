@@ -453,3 +453,130 @@ test("GitHub OAuth callback creates a session with an opaque session identifier"
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test("MCP tokens are issued, workspace-bound, centrally revocable, and never stored raw", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "mouseclick-mcp-token-"));
+  const options = testOptions(directory);
+  const app = await createControlPlaneServer(options);
+  const originalFetch = globalThis.fetch;
+  let database;
+  try {
+    const encryptedAccessToken = await encryptSecret("linked-github-access-token", options.tokenEncryptionKey);
+    const now = Math.floor(Date.now() / 1000);
+    const sessionToken = "mouseclick-session-for-mcp-token-test";
+    const sessionHash = createHash("sha256").update(sessionToken).digest("base64url");
+
+    database = new DatabaseSync(options.dbPath);
+    database.prepare("INSERT INTO users (id, created_at) VALUES (?, ?)")
+      .run("mcp-token-owner", new Date().toISOString());
+    database.prepare(
+      "INSERT INTO github_accounts (id, user_id, github_user_id, login, access_token_ciphertext, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).run(
+      "account-mcp-token-123",
+      "mcp-token-owner",
+      123,
+      "mcp-token-owner",
+      encryptedAccessToken,
+      new Date().toISOString(),
+      new Date().toISOString(),
+    );
+    database.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+      .run(sessionHash, "mcp-token-owner", now + 3600, new Date().toISOString());
+
+    globalThis.fetch = async (input, init) => {
+      const url = String(input);
+      const authorization = new Headers(init?.headers).get("Authorization");
+      if (url === "https://api.github.com/user/codespaces/codespace-mcp-test") {
+        assert.equal(authorization, "Bearer linked-github-access-token");
+        return new Response(JSON.stringify({
+          name: "codespace-mcp-test",
+          owner: { id: 123, login: "mcp-token-owner" },
+          repository: { full_name: "mcp-token-owner/project" },
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url === "https://api.github.com/user") {
+        if (authorization === "Bearer codespaces-owner-token") {
+          return new Response(JSON.stringify({ id: 123, login: "mcp-token-owner" }), { status: 200 });
+        }
+        if (authorization === "Bearer codespaces-other-user-token") {
+          return new Response(JSON.stringify({ id: 456, login: "other-user" }), { status: 200 });
+        }
+      }
+      throw new Error(`Unexpected GitHub request: ${url}`);
+    };
+
+    await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+    const address = app.server.address();
+    assert.ok(address && typeof address === "object");
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+    const cookie = `__Host-mouseclick_session=${sessionToken}`;
+    const originHeaders = { Cookie: cookie, Origin: options.appBaseUrl };
+
+    const created = await originalFetch(
+      `${baseUrl}/api/github/accounts/account-mcp-token-123/codespaces/codespace-mcp-test/mcp-token`,
+      {
+        method: "POST",
+        headers: { ...originHeaders, "Content-Type": "application/json" },
+        body: "{}",
+      },
+    );
+    assert.equal(created.status, 201);
+    const createdPayload = await created.json();
+    assert.equal(createdPayload.token.codespaceName, "codespace-mcp-test");
+    assert.equal(createdPayload.token.repository, "mcp-token-owner/project");
+    assert.ok(createdPayload.token.expiresAt > now);
+    assert.match(createdPayload.bearerToken, /^[A-Za-z0-9_-]{43,}$/);
+
+    const rawToken = createdPayload.bearerToken;
+    const tokenHash = createHash("sha256").update(rawToken).digest("base64url");
+    const stored = database.prepare("SELECT id, token_hash, revoked_at FROM mcp_tokens WHERE id = ?")
+      .get(createdPayload.token.id);
+    assert.equal(stored.token_hash, tokenHash);
+    assert.equal(stored.token_hash.includes(rawToken), false);
+
+    const listed = await originalFetch(
+      `${baseUrl}/api/github/accounts/account-mcp-token-123/codespaces/codespace-mcp-test/mcp-tokens`,
+      { headers: originHeaders },
+    );
+    assert.equal(listed.status, 200);
+    const listPayload = await listed.json();
+    assert.equal(listPayload.tokens.length, 1);
+    assert.equal("token_hash" in listPayload.tokens[0], false);
+    assert.equal("bearerToken" in listPayload.tokens[0], false);
+
+    const authorize = (codespaceName, repository, codespacesToken = "codespaces-owner-token") =>
+      originalFetch(`${baseUrl}/api/mcp/authorize`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${rawToken}`,
+          "X-MouseClick-Codespaces-Token": codespacesToken,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ codespaceName, repository }),
+      });
+
+    const authorized = await authorize("codespace-mcp-test", "mcp-token-owner/project");
+    assert.equal(authorized.status, 200);
+    const authPayload = await authorized.json();
+    assert.equal(authPayload.userId, "mcp-token-owner");
+    assert.equal(authPayload.accountId, "account-mcp-token-123");
+    assert.equal(authPayload.codespaceName, "codespace-mcp-test");
+
+    assert.equal((await authorize("another-codespace", "mcp-token-owner/project")).status, 403);
+    assert.equal((await authorize("codespace-mcp-test", "other/repository")).status, 403);
+    assert.equal((await authorize("codespace-mcp-test", "mcp-token-owner/project", "codespaces-other-user-token")).status, 403);
+
+    const revoked = await originalFetch(`${baseUrl}/api/mcp/tokens/${createdPayload.token.id}`, {
+      method: "DELETE",
+      headers: originHeaders,
+    });
+    assert.equal(revoked.status, 200);
+    assert.equal((await authorize("codespace-mcp-test", "mcp-token-owner/project")).status, 401);
+  } finally {
+    globalThis.fetch = originalFetch;
+    database?.close();
+    await app.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
