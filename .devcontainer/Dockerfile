@@ -31,7 +31,9 @@ RUN apt-get update \
       libxkbcommon0 \
       libxrandr2 \
       novnc \
+      scrot \
       websockify \
+      xdotool \
       x11vnc \
       xdg-utils \
       xfce4 \
