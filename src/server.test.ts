@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FastMCP, type McpContext } from "@prefecthq/fastmcp-ts/server";
+import { FastMCP, type McpContext, type TokenVerifier } from "@prefecthq/fastmcp-ts/server";
 import { WorkspaceRuntimeRegistry } from "./runtime/workspace-runtime.js";
 import { createAuthenticatedRuntimeResolver } from "./runtime/authenticated-runtime-resolver.js";
 import { WorkspaceRuntime } from "./runtime/workspace-runtime.js";
@@ -73,7 +73,17 @@ test("MCP tool calls resolve one shared workspace runtime for authorized members
       return workspaceId === "shared-workspace" && authorizedUsers.has(userId);
     },
   );
-  const server = createMouseClickServer({ resolveRuntime });
+  const verifier: TokenVerifier = {
+    async verify(token) {
+      return {
+        token,
+        clientId: "test-client",
+        scopes: ["mcp"],
+        claims: {},
+      };
+    },
+  };
+  const server = createMouseClickServer({ auth: verifier, resolveRuntime });
 
   const callAs = (userId: string) => server._dispatchTool(
     "browser_open",
