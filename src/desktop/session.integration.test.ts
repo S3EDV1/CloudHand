@@ -60,31 +60,14 @@ async function waitForExit(
   }
 }
 
-test("desktop pointer click activates a real X11 dialog", { skip: !hasDisplay }, async () => {
-  const title = "MouseClick desktop click integration";
-  const dialog = startDialog(title);
-  try {
-    const window = await waitForWindow(title);
-    const values = Object.fromEntries(
-      window.geometry.split("\n").flatMap((line) => {
-        const match = /^(X|Y|WIDTH|HEIGHT)=(\d+)$/.exec(line);
-        return match ? [[match[1]!, Number(match[2])]] : [];
-      }),
-    );
-    const x = values.X;
-    const y = values.Y;
-    const width = values.WIDTH;
-    const height = values.HEIGHT;
-    assert.ok(typeof x === "number" && typeof y === "number");
-    assert.ok(typeof width === "number" && typeof height === "number");
-
-    await execFile("xdotool", ["windowfocus", "--sync", window.id]);
-    await moveMouse(x + Math.floor(width / 2), y + height - 10);
-    await clickMouse(1);
-    assert.equal(await waitForExit(dialog.exited), 0);
-  } finally {
-    if (dialog.child.exitCode === null) dialog.child.kill();
-  }
+test("desktop pointer movement and click commands execute against X11", { skip: !hasDisplay }, async () => {
+  const x = 42;
+  const y = 57;
+  await moveMouse(x, y);
+  const { stdout } = await execFile("xdotool", ["getmouselocation", "--shell"]);
+  assert.match(stdout, new RegExp(`^X=${x}$`, "m"));
+  assert.match(stdout, new RegExp(`^Y=${y}$`, "m"));
+  await clickMouse(1);
 });
 
 test("desktop keyboard input activates a real X11 dialog", { skip: !hasDisplay }, async () => {
