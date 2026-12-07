@@ -17,7 +17,7 @@ This document records the controls implemented in the backend-hardening branch a
 
 ## Limits and remaining work
 
-- The limits above are per user/account action key, not IP-based protection for unauthenticated OAuth start/callback traffic. A deployment-level edge/proxy limit is still required for public exposure.
+- Unauthenticated OAuth start/callback routes are limited to 30/minute and 60/minute per source-IP hash. Cloudflare supplies `CF-Connecting-IP`; the Node host strips client-supplied copies and derives it from the socket peer. Behind a reverse proxy, this is the proxy address, so configure per-client limits at the proxy and do not trust arbitrary `X-Forwarded-For` headers.
 - Expired OAuth transactions, sessions, and rate-limit buckets are cleaned opportunistically. Audit events still have no scheduled retention cleanup; define a bounded policy before long-term production use.
 - Audit history is available through a tenant-scoped API and dashboard view (latest 50 events); export and retention controls remain unimplemented.
 - There is no GitHub App authorization-revocation webhook handler yet. A revoked token is expected to fail at GitHub and may require the user to reconnect.
