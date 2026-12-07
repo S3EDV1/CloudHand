@@ -37,9 +37,9 @@ The redesign adopts Prefect's official TypeScript counterpart, @prefecthq/fastmc
 
 ## Isolation model
 
-The current branch removes the process-global browser/page and desktop-operation lock. Each WorkspaceRuntime owns its own browser, desktop adapter, display configuration, and shared per-workspace operation queue. WorkspaceRuntimeRegistry keys runtimes by the verified (userId, workspaceId) pair, caps active runtimes, and supports closing a workspace or every runtime belonging to a user.
+The current branch removes the process-global browser/page and desktop-operation lock. Each WorkspaceRuntime owns its own browser, desktop adapter, display configuration, and shared per-workspace operation queue. WorkspaceRuntimeRegistry keys one shared runtime by workspaceId, caps active runtimes, and supports closing a workspace. A required membership authorizer checks each user before runtime lookup; revoking one member blocks that user without closing a runtime still used by other team members.
 
-The stdio entrypoint and private HTTP preview still inject one explicit local/single-workspace runtime. The authenticated runtime resolver is available and requires the verified mcp scope plus userId and workspaceId claims, but the current fixed preview token does not carry userId and does not activate multi-user resolution. This branch is therefore not yet a public multi-tenant service.
+The stdio entrypoint and private HTTP preview still inject one explicit local/single-workspace runtime. The authenticated runtime resolver is available and requires the verified mcp scope plus userId and workspaceId claims and a current membership authorization check. The current fixed preview token does not carry userId and does not activate multi-user resolution. This branch is therefore not yet a public multi-tenant service.
 
 The target model is:
 
