@@ -1,5 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { Readable } from "node:stream";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { timingSafeEqual } from "node:crypto";
 import {
   createMcpHandler,
@@ -248,7 +250,7 @@ export async function createNodeMcpHttpServer() {
   };
 }
 
-const isMain = process.argv[1] && process.argv[1].endsWith("/http.js");
+const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   try {
     const app = await createNodeMcpHttpServer();
