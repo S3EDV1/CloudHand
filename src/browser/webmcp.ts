@@ -104,13 +104,15 @@ export function normalizeDiscoveredTools(raw: unknown, pageUrl: string): WebMcpT
     }
 
     const rawAnnotations = isRecord(candidate.annotations) ? candidate.annotations : {};
+    const inputSchema = cloneSchema(candidate.inputSchema, `${name} input schema`);
+    const outputSchema = cloneSchema(candidate.outputSchema, `${name} output schema`);
     return {
       name,
       ...(typeof title === "string" ? { title } : {}),
       description,
       origin: toolOrigin,
-      inputSchema: cloneSchema(candidate.inputSchema, `${name} input schema`),
-      outputSchema: cloneSchema(candidate.outputSchema, `${name} output schema`),
+      ...(inputSchema ? { inputSchema } : {}),
+      ...(outputSchema ? { outputSchema } : {}),
       annotations: {
         readOnlyHint: readBoolean(rawAnnotations, "readOnlyHint"),
         consequentialHint: readBoolean(rawAnnotations, "consequentialHint"),
