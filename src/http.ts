@@ -48,27 +48,44 @@ function constantTimeTokenMatch(expected: string, actual: string): boolean {
   return expectedBytes.length === actualBytes.length && timingSafeEqual(expectedBytes, actualBytes);
 }
 
-async function exceedsBodyLimit(request: Request, limit: number): Promise<boolean> {
+async function createBoundedRequest(request: Request, limit: number): Promise<Request | null> {
   const contentLength = Number(request.headers.get("content-length") ?? 0);
-  if (Number.isFinite(contentLength) && contentLength > limit) return true;
-  if (!request.body) return false;
+  if (Number.isFinite(contentLength) && contentLength > limit) {
+    await request.body?.cancel();
+    return null;
+  }
+  if (!request.body) return request;
 
-  const reader = request.clone().body?.getReader();
-  if (!reader) return false;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
   let size = 0;
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) return false;
+      if (done) break;
       size += value.byteLength;
       if (size > limit) {
-        await Promise.all([reader.cancel(), request.body?.cancel()]);
-        return true;
+        await reader.cancel();
+        return null;
       }
+      chunks.push(value);
     }
   } finally {
     reader.releaseLock();
   }
+
+  const body = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new Request(request.url, {
+    method: request.method,
+    headers: request.headers,
+    body,
+    signal: request.signal,
+  });
 }
 
 export async function createAuthenticatedMcpHandler(
@@ -137,10 +154,13 @@ export async function createAuthenticatedMcpHandler(
           headers: { "Cache-Control": "no-store", "Retry-After": "60" },
         });
       }
-      if (request.body && await exceedsBodyLimit(request, maxBodyBytes)) {
+      const boundedRequest = request.method === "POST"
+        ? await createBoundedRequest(request, maxBodyBytes)
+        : request;
+      if (!boundedRequest) {
         return new Response("Request body too large.", { status: 413 });
       }
-      return handler.fetch(request, { authInfo });
+      return handler.fetch(boundedRequest, { authInfo });
     },
     close() {
       return handler.close();
