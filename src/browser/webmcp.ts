@@ -33,12 +33,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function cloneSchema(value: unknown, label: string): Record<string, unknown> | undefined {
-  if (value === undefined) return undefined;
-  if (!isRecord(value)) throw new Error(`WebMCP ${label} must be a JSON Schema object.`);
+  if (value === undefined || value === null) return undefined;
+
+  let parsed: unknown = value;
+  if (typeof parsed === "string") {
+    if (new TextEncoder().encode(parsed).byteLength > MAX_SCHEMA_BYTES) {
+      throw new Error(`WebMCP ${label} exceeds the size limit.`);
+    }
+    try {
+      parsed = JSON.parse(parsed) as unknown;
+    } catch {
+      throw new Error(`WebMCP ${label} is not valid JSON Schema JSON.`);
+    }
+  }
+  if (!isRecord(parsed)) throw new Error(`WebMCP ${label} must be a JSON Schema object.`);
 
   let serialized: string;
   try {
-    serialized = JSON.stringify(value);
+    serialized = JSON.stringify(parsed);
   } catch {
     throw new Error(`WebMCP ${label} is not serializable.`);
   }
