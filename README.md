@@ -57,10 +57,10 @@ The Dev Container includes an experimental XFCE + Xvfb + x11vnc + noVNC setup. I
 2. Open the forwarded **6080** port in the Codespaces Ports tab. Keep its visibility **Private** and enter the VNC password.
 3. In a second terminal, start CloudHand with a visible browser:
    ```bash
-   CLOUDHAND_HEADLESS=false npm start
+   DISPLAY=:1 CLOUDHAND_HEADLESS=false npm start
    ```
 
-This preview lets you see the same Chromium display used by the browser tools. Desktop-wide MCP mouse/keyboard controls are still planned; the current MCP tools operate on the browser page.
+This preview lets you see the same Chromium display used by the browser tools. The desktop MCP tools can also move and click the pointer, scroll, type, press keys, and capture the full desktop. They require the virtual display to be running and the MCP process to use `DISPLAY=:1`.
 
 ## Development
 
