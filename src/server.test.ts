@@ -65,89 +65,21 @@ test("request-scoped runtime resolution cannot be configured without FastMCP aut
   );
 });
 
-test("viewer members can read a workspace but cannot control it", async () => {
-  let sharedRuntimeClosed = false;
-  const sharedRuntime = {
-    identity: { workspaceId: "role-workspace" },
-    browser: {
-      readPageState: async () => ({ url: "https://example.com/", title: "Workspace" }),
-      openPage: async (url: string) => url,
-    },
-    get isClosed() { return sharedRuntimeClosed; },
-    get isClosing() { return false; },
-    close: async () => { sharedRuntimeClosed = true; },
-  } as unknown as WorkspaceRuntime;
-  const registry = new WorkspaceRuntimeRegistry({ createRuntime: () => sharedRuntime });
-  const roles = new Map([["viewer-1", "viewer"], ["editor-1", "editor"]]);
-  const resolveRuntime = createAuthenticatedRuntimeResolver(
-    registry,
-    async (_context, userId, workspaceId, permission) => {
-      const role = roles.get(userId);
-      if (workspaceId !== "role-workspace" || !role) return false;
-      return permission === "read" || role === "editor";
-    },
-  );
+test("authenticated users get independent runtimes for the same workspace identifier", async () => {
+  const registry = new WorkspaceRuntimeRegistry({
+    maxActiveRuntimes: 2,
+    createRuntime: (identity) => ({
+      identity,
+      browser: { openPage: async () => `${identity.userId}:${identity.workspaceId}` },
+      get isClosed() { return false; },
+      get isClosing() { return false; },
+      close: async () => undefined,
+    } as unknown as WorkspaceRuntime),
+  });
+  const resolveRuntime = createAuthenticatedRuntimeResolver(registry);
   const verifier: TokenVerifier = {
     async verify(token) {
       return { token, clientId: "test-client", scopes: ["mcp"], claims: {} };
-    },
-  };
-  const server = createMouseClickServer({ auth: verifier, resolveRuntime });
-
-  const callAs = (userId: string, toolName: string, args: Record<string, unknown>) =>
-    server._dispatchTool(toolName, args, {
-      auth: {
-        token: "verified-test-token",
-        scopes: ["mcp"],
-        claims: { userId, workspaceId: "role-workspace" },
-      },
-      requestId: `request-${userId}-${toolName}`,
-    } as unknown as McpContext);
-
-  try {
-    const read = await callAs("viewer-1", "browser_get_state", {});
-    assert.match(JSON.stringify(read), /Workspace/);
-    await assert.rejects(
-      callAs("viewer-1", "browser_open", { url: "https://example.com/" }),
-      /not authorized for this workspace/i,
-    );
-    const edit = await callAs("editor-1", "browser_open", { url: "https://example.com/" });
-    assert.match(JSON.stringify(edit), /https:\/\/example.com/);
-  } finally {
-    await server.close();
-    await registry.closeAll();
-  }
-});
-
-test("MCP tool calls resolve one shared workspace runtime for authorized members", async () => {
-  const seenUsers: string[] = [];
-  let sharedRuntimeClosed = false;
-  const sharedRuntime = {
-    identity: { workspaceId: "shared-workspace" },
-    browser: { openPage: async () => "shared-workspace-runtime" },
-    get isClosed() { return sharedRuntimeClosed; },
-    get isClosing() { return false; },
-    close: async () => { sharedRuntimeClosed = true; },
-  } as unknown as WorkspaceRuntime;
-  const registry = new WorkspaceRuntimeRegistry({
-    createRuntime: () => sharedRuntime,
-  });
-  const authorizedUsers = new Set(["user-a", "user-b"]);
-  const resolveRuntime = createAuthenticatedRuntimeResolver(
-    registry,
-    async (_context, userId, workspaceId) => {
-      seenUsers.push(userId);
-      return workspaceId === "shared-workspace" && authorizedUsers.has(userId);
-    },
-  );
-  const verifier: TokenVerifier = {
-    async verify(token) {
-      return {
-        token,
-        clientId: "test-client",
-        scopes: ["mcp"],
-        claims: {},
-      };
     },
   };
   const server = createMouseClickServer({ auth: verifier, resolveRuntime });
@@ -159,21 +91,20 @@ test("MCP tool calls resolve one shared workspace runtime for authorized members
       auth: {
         token: "verified-test-token",
         scopes: ["mcp"],
-        claims: { userId, workspaceId: "shared-workspace" },
+        claims: { userId, workspaceId: "same-workspace-id" },
       },
       requestId: `request-${userId}`,
     } as unknown as McpContext,
   );
 
   try {
-    const [first, second] = await Promise.all([callAs("user-a"), callAs("user-b")]);
-    assert.match(JSON.stringify(first), /shared-workspace-runtime/);
-    assert.match(JSON.stringify(second), /shared-workspace-runtime/);
-    assert.deepEqual(seenUsers.sort(), ["user-a", "user-b"]);
-
-    authorizedUsers.delete("user-a");
-    await assert.rejects(callAs("user-a"), /not authorized/i);
-    assert.equal(registry.get({ workspaceId: "shared-workspace" }), sharedRuntime);
+    const first = await callAs("user-a");
+    const second = await callAs("user-b");
+    const repeated = await callAs("user-a");
+    assert.match(JSON.stringify(first), /user-a:same-workspace-id/);
+    assert.match(JSON.stringify(second), /user-b:same-workspace-id/);
+    assert.match(JSON.stringify(repeated), /user-a:same-workspace-id/);
+    assert.equal(registry.activeCount, 2);
   } finally {
     await server.close();
     await registry.closeAll();
