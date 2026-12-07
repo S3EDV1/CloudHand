@@ -6,7 +6,7 @@ import { createAuthenticatedRuntimeResolver } from "./authenticated-runtime-reso
 
 function createRuntimeFactory() {
   let nextDisplay = 200;
-  return (identity: { workspaceId: string }) =>
+  return (identity: { workspaceId: string; userId?: string }) =>
     new WorkspaceRuntime({ ...identity, display: () => `:${nextDisplay++}` });
 }
 
@@ -23,7 +23,7 @@ function context(userId: string, workspaceId: string, scopes = ["mcp"]): McpCont
 
 test("authenticated runtime resolver rejects missing or incomplete verified claims", async () => {
   const registry = new WorkspaceRuntimeRegistry({ createRuntime: createRuntimeFactory() });
-  const resolveRuntime = createAuthenticatedRuntimeResolver(registry, async () => true);
+  const resolveRuntime = createAuthenticatedRuntimeResolver(registry);
 
   await assert.rejects(
     resolveRuntime({ auth: undefined, requestId: "no-auth" } as unknown as McpContext, "read"),
@@ -52,36 +52,25 @@ test("authenticated runtime resolver rejects missing or incomplete verified clai
   assert.equal(registry.activeCount, 0);
 });
 
-test("authorized members of one workspace share its runtime, while different workspaces stay isolated", async () => {
+test("users never share a runtime even when their workspace IDs match", async () => {
   const registry = new WorkspaceRuntimeRegistry({
-    maxActiveRuntimes: 2,
+    maxActiveRuntimes: 3,
     createRuntime: createRuntimeFactory(),
   });
-  const authorized = new Set([
-    "user-1:workspace-1",
-    "user-2:workspace-1",
-    "user-1:workspace-2",
-  ]);
-  const resolveRuntime = createAuthenticatedRuntimeResolver(
-    registry,
-    async (_context, userId, workspaceId) => authorized.has(`${userId}:${workspaceId}`),
-  );
+  const resolveRuntime = createAuthenticatedRuntimeResolver(registry);
 
-  const firstMember = await resolveRuntime(context("user-1", "workspace-1"), "read");
-  const secondMember = await resolveRuntime(context("user-2", "workspace-1"), "read");
-  const otherWorkspace = await resolveRuntime(context("user-1", "workspace-2"), "read");
+  const firstUser = await resolveRuntime(context("user-1", "workspace-1"), "read");
+  const secondUser = await resolveRuntime(context("user-2", "workspace-1"), "read");
+  const anotherWorkspace = await resolveRuntime(context("user-1", "workspace-2"), "read");
+  const sameUserSameWorkspace = await resolveRuntime(context("user-1", "workspace-1"), "control");
 
-  assert.equal(firstMember, secondMember);
-  assert.notEqual(firstMember, otherWorkspace);
-  assert.equal(registry.activeCount, 2);
+  assert.equal(firstUser, sameUserSameWorkspace);
+  assert.notEqual(firstUser, secondUser);
+  assert.notEqual(firstUser, anotherWorkspace);
+  assert.equal(registry.activeCount, 3);
 
-  authorized.delete("user-1:workspace-1");
-  await assert.rejects(
-    resolveRuntime(context("user-1", "workspace-1"), "read"),
-    /not authorized/i,
-  );
-  assert.equal(registry.get({ workspaceId: "workspace-1" }), firstMember);
-  assert.equal(firstMember.isClosed, false);
+  assert.equal(registry.get({ userId: "user-1", workspaceId: "workspace-1" }), firstUser);
+  assert.equal(registry.get({ userId: "user-2", workspaceId: "workspace-1" }), secondUser);
 
   await registry.closeAll();
 });
