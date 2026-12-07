@@ -99,7 +99,7 @@ test("remote MCP accepts a valid token and completes MCP initialization", async 
     }));
     assert.equal(response.status, 200);
     assert.match(response.headers.get("content-type") ?? "", /application\/json|text\/event-stream/);
-    await response.text();
+    await response.body?.cancel();
   } finally {
     await handler.close();
   }
@@ -164,6 +164,7 @@ test("Node HTTP adapter forwards an authenticated MCP initialize request", async
         Authorization: `Bearer ${TOKEN}`,
         Accept: "application/json, text/event-stream",
         "Content-Type": "application/json",
+        Connection: "close",
       },
       body: JSON.stringify({
         jsonrpc: "2.0",
@@ -201,7 +202,7 @@ test("remote MCP rate limit applies only after bearer authentication", async () 
 
     const valid = await handler.fetch(initializeRequest({ Authorization: `Bearer ${TOKEN}` }));
     assert.equal(valid.status, 200);
-    await valid.text();
+    await valid.body?.cancel();
 
     const limited = await handler.fetch(initializeRequest({ Authorization: `Bearer ${TOKEN}` }));
     assert.equal(limited.status, 429);
