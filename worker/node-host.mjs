@@ -97,6 +97,10 @@ async function handleRequest(request, response, env) {
 }
 
 export async function createControlPlaneServer(options = {}) {
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  if (major < 24 || (major === 24 && minor < 15)) {
+    throw new Error("The self-hosted SQLite control plane requires Node.js 24.15.0 or newer.");
+  }
   const appBaseUrl = options.appBaseUrl ?? requiredEnv("APP_BASE_URL");
   const parsedBaseUrl = new URL(appBaseUrl);
   if ((parsedBaseUrl.protocol !== "https:" && parsedBaseUrl.hostname !== "localhost") ||
@@ -110,7 +114,7 @@ export async function createControlPlaneServer(options = {}) {
   database.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
   const migration = await readFile(resolve(here, "migrations/0001_auth.sql"), "utf8");
   database.exec(migration);
-  await chmod(dbPath, 0o600);
+  if (process.platform !== "win32") await chmod(dbPath, 0o600);
 
   const env = {
     DB: createD1CompatibleDatabase(database),
