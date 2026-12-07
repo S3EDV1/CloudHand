@@ -42,7 +42,13 @@
 
     const assertLiveSession = async () => {
       if (controller.signal.aborted) throw new Error("MouseClick session is no longer active.");
-      const isCurrentSession = await snapshot.validateSession(snapshot.userId);
+      let isCurrentSession = false;
+      try {
+        isCurrentSession = await snapshot.validateSession(snapshot.userId);
+      } catch {
+        isCurrentSession = false;
+      }
+      if (controller.signal.aborted) throw new Error("MouseClick session is no longer active.");
       if (!isCurrentSession) {
         controller.abort();
         throw new Error("MouseClick authentication changed. Refresh the dashboard before continuing.");
