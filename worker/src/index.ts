@@ -456,7 +456,7 @@ async function unlinkGitHubAccount(request: Request, env: Env, accountId: string
       body: JSON.stringify({ access_token: token }),
     },
   );
-  if (!revoke.ok && revoke.status !== 404) {
+  if (revoke.status !== 204) {
     return json({ error: "GitHub did not confirm token revocation. The account was not unlinked." }, 502);
   }
   await env.DB.prepare("DELETE FROM github_accounts WHERE id = ? AND user_id = ?").bind(accountId, userId).run();
