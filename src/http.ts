@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { FastMCP, type McpContext, type TokenVerifier } from "@prefecthq/fastmcp-ts/server";
 import { createMouseClickServer } from "./server.js";
 import { WorkspaceRuntime } from "./runtime/workspace-runtime.js";
+import type { WorkspacePermission } from "./runtime/authenticated-runtime-resolver.js";
 
 const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 const DEFAULT_REQUESTS_PER_MINUTE = 120;
@@ -30,10 +31,10 @@ export interface AuthenticatedMcpHandlerOptions {
   maxRequestsPerMinute?: number;
   now?: () => number;
   runtime?: WorkspaceRuntime;
-  runtimeResolver?: (context: McpContext) => WorkspaceRuntime | Promise<WorkspaceRuntime>;
+  runtimeResolver?: (context: McpContext, permission: WorkspacePermission) => WorkspaceRuntime | Promise<WorkspaceRuntime>;
   tokenClaims?: Record<string, unknown>;
   closeRuntime?: () => Promise<void>;
-  serverFactory?: (verifier: TokenVerifier, runtime: WorkspaceRuntime, runtimeResolver?: (context: McpContext) => WorkspaceRuntime | Promise<WorkspaceRuntime>) => FastMCP;
+  serverFactory?: (verifier: TokenVerifier, runtime: WorkspaceRuntime, runtimeResolver?: (context: McpContext, permission: WorkspacePermission) => WorkspaceRuntime | Promise<WorkspaceRuntime>) => FastMCP;
 }
 
 export interface AuthenticatedMcpHandler {
