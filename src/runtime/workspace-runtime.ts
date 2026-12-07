@@ -8,7 +8,7 @@ export interface WorkspaceRuntimeIdentity {
 
 export interface WorkspaceRuntimeOptions extends WorkspaceRuntimeIdentity {
   display: string | (() => string | undefined);
-  browser?: Omit<BrowserSessionOptions, "display">;
+  browser?: BrowserSessionOptions;
   desktop?: Omit<DesktopSessionOptions, "display">;
 }
 
@@ -38,10 +38,7 @@ export class WorkspaceRuntime {
       return this.resolvedDisplay;
     };
     this.queue = new OperationQueue();
-    this.browser = new BrowserSession(this.queue, {
-      ...options.browser,
-      display: this.displayProvider,
-    });
+    this.browser = new BrowserSession(this.queue, options.browser);
     this.desktop = new DesktopSession(this.queue, {
       ...options.desktop,
       display: this.displayProvider,
@@ -70,7 +67,7 @@ export class WorkspaceRuntimeRegistry {
   private readonly maxActiveRuntimes: number;
   private readonly createRuntime: WorkspaceRuntimeFactory;
 
-  constructor(options: WorkspaceRuntimeRegistryOptions = {}) {
+  constructor(options: WorkspaceRuntimeRegistryOptions) {
     this.maxActiveRuntimes = options.maxActiveRuntimes ?? 2;
     if (!Number.isSafeInteger(this.maxActiveRuntimes) || this.maxActiveRuntimes < 1) {
       throw new Error("maxActiveRuntimes must be a positive integer.");
