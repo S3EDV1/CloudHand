@@ -3,7 +3,6 @@ import { DesktopSession, type DesktopSessionOptions } from "../desktop/desktop-s
 import { OperationQueue } from "../shared/operation-queue.js";
 
 export interface WorkspaceRuntimeIdentity {
-  userId: string;
   workspaceId: string;
 }
 
@@ -24,12 +23,10 @@ export class WorkspaceRuntime {
   private readonly displayProvider: () => string | undefined;
 
   constructor(options: WorkspaceRuntimeOptions) {
-    const userId = options.userId.trim();
     const workspaceId = options.workspaceId.trim();
-    if (!userId || userId.length > 256) throw new Error("Workspace runtime requires a valid userId.");
     if (!workspaceId || workspaceId.length > 256) throw new Error("Workspace runtime requires a valid workspaceId.");
 
-    this.identity = Object.freeze({ userId, workspaceId });
+    this.identity = Object.freeze({ workspaceId });
     const configuredDisplay = options.display;
     this.displayProvider = () => {
       if (!this.displayResolved) {
@@ -82,16 +79,13 @@ export class WorkspaceRuntimeRegistry {
   }
 
   private normalizeIdentity(identity: WorkspaceRuntimeIdentity): WorkspaceRuntimeIdentity {
-    const userId = identity.userId.trim();
     const workspaceId = identity.workspaceId.trim();
-    if (!userId || userId.length > 256) throw new Error("Workspace runtime requires a valid userId.");
     if (!workspaceId || workspaceId.length > 256) throw new Error("Workspace runtime requires a valid workspaceId.");
-    return { userId, workspaceId };
+    return { workspaceId };
   }
 
   private key(identity: WorkspaceRuntimeIdentity): string {
-    const normalized = this.normalizeIdentity(identity);
-    return JSON.stringify([normalized.userId, normalized.workspaceId]);
+    return this.normalizeIdentity(identity).workspaceId;
   }
 
   get activeCount(): number {
@@ -112,8 +106,7 @@ export class WorkspaceRuntimeRegistry {
     }
 
     const runtime = this.createRuntime(runtimeIdentity);
-    if (runtime.identity.userId !== runtimeIdentity.userId ||
-        runtime.identity.workspaceId !== runtimeIdentity.workspaceId) {
+    if (runtime.identity.workspaceId !== runtimeIdentity.workspaceId) {
       void runtime.close().catch(() => undefined);
       throw new Error("Workspace runtime factory returned a mismatched identity.");
     }
@@ -140,14 +133,6 @@ export class WorkspaceRuntimeRegistry {
     return true;
   }
 
-  async closeUser(userId: string): Promise<number> {
-    const normalizedUserId = userId.trim();
-    if (!normalizedUserId) throw new Error("userId is required.");
-    const matches = [...this.runtimes.entries()].filter(([, runtime]) => runtime.identity.userId === normalizedUserId);
-    for (const [key] of matches) this.runtimes.delete(key);
-    await Promise.all(matches.map(([, runtime]) => runtime.close()));
-    return matches.length;
-  }
 
   async closeAll(): Promise<void> {
     const runtimes = [...this.runtimes.values()];
