@@ -47,6 +47,23 @@ The existing `worker/wrangler.example.toml` is only a deployment template. No Cl
 
 The workspace-local MCP server cannot be the only timer controller: stopping its own Codespace would terminate the server before it can restart that environment. A separate always-available MCP/control-plane endpoint is required for AI clients such as ChatGPT.
 
+### Runtime bootstrap and identity
+
+GitHub documents these default Codespaces environment variables: `CODESPACE_NAME`, `GITHUB_USER`, `GITHUB_REPOSITORY`, and `GITHUB_TOKEN`. The token is a signed user token for GitHub API calls and is regenerated when the Codespace starts again.
+
+The proposed bootstrap flow is:
+
+1. A workspace record is created when MouseClick creates a Codespace, or when the user explicitly attaches an existing Codespace after MouseClick verifies ownership through the selected linked GitHub account.
+2. A background runtime agent starts from the repository's Dev Container `postStartCommand`; it is independent of the AI client's stdio MCP process.
+3. The agent sends `CODESPACE_NAME` and `GITHUB_TOKEN` to a private MouseClick registration endpoint over HTTPS. It never sends the token to the AI client or writes it to logs.
+4. MouseClick validates the token with GitHub's `GET /user`, resolves the GitHub user ID to a linked account, and requires an exact server-owned workspace-to-account-to-Codespace match.
+5. MouseClick issues a short-lived, workspace-bound runtime credential. The agent uses it to establish an outbound authenticated WebSocket to the workspace's Durable Object. The credential is renewed after every Codespace restart because `GITHUB_TOKEN` changes.
+6. The Durable Object stores timer state and the alarm outside the Codespace. It signals the connected runtime agent at expiry and accepts only an acknowledgement for the active timer generation.
+
+Security limitation: repository code running inside a Codespace can access that Codespace's `GITHUB_TOKEN`. The token must therefore be treated as a user-controlled workspace credential, not as a hardware-backed identity proof against malicious code in that same workspace. MouseClick must still validate its GitHub user ID and server-owned workspace mapping, keep runtime credentials short-lived, and never accept user/workspace IDs supplied as authorization claims by the agent.
+
+Filesystem save acknowledgement can confirm that queued MouseClick operations have drained and filesystem writes have been flushed. It cannot prove that an unrelated GUI application's unsaved in-memory document was saved. Such a limitation must be included in the acknowledgement and surfaced to the user; it must not be described as a complete save.
+
 That bridge must:
 - Authenticate each MCP client and derive MouseClick user identity from verified credentials, not tool arguments.
 - Resolve the workspace and linked GitHub account from server-side records.
