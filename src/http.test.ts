@@ -148,7 +148,10 @@ test("Node HTTP adapter forwards an authenticated MCP initialize request", async
   let app: Awaited<ReturnType<typeof createNodeMcpHttpServer>> | undefined;
   try {
     app = await createNodeMcpHttpServer();
-    await new Promise((resolve) => app!.server.listen(0, "127.0.0.1", resolve));
+    await new Promise<void>((resolve, reject) => {
+      app!.server.once("error", reject);
+      app!.server.listen(0, "127.0.0.1", () => resolve());
+    });
     const address = app.server.address();
     assert.ok(address && typeof address === "object");
     const response = await fetch(`http://127.0.0.1:${address.port}/mcp`, {
