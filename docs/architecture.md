@@ -38,7 +38,7 @@ MouseClick MCP server
 ### Phase 1 — Visible browser session (experimental prototype implemented)
 
 - Implemented in the experimental Dev Container: XFCE + Xvfb + x11vnc + noVNC.
-- The VNC server binds to loopback and requires a password; the forwarded 6080 port is configured as private.
+- The VNC server binds to loopback and requires a password; the forwarded 6080 port is configured as private. Xvfb uses a per-session Xauthority cookie rather than disabling access control.
 - The browser can run headed on the virtual display with `CLOUDHAND_HEADLESS=false`.
 - This is a development preview, not a production desktop gateway. Authentication, per-user isolation, and remote viewer lifecycle management remain unimplemented.
 
