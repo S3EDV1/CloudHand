@@ -62,7 +62,7 @@ async function exceedsBodyLimit(request: Request, limit: number): Promise<boolea
       if (done) return false;
       size += value.byteLength;
       if (size > limit) {
-        await reader.cancel();
+        await Promise.all([reader.cancel(), request.body?.cancel()]);
         return true;
       }
     }
