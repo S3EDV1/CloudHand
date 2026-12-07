@@ -17,7 +17,7 @@ This document separates implemented controls from production requirements. It is
 - The portable Node host applies numbered migrations and serves the dashboard and same-origin APIs.
 - MCP tools use Prefect's FastMCP TypeScript framework. stdio remains the default transport.
 - The optional Streamable HTTP preview uses a fixed-expiry 32-byte bearer token, exact Host validation, optional exact Origin allowlisting, a 1 MiB request-body cap, and a 120-request-per-minute per-process limit.
-- The MCP tool layer supports an injected workspace runtime or a request-context resolver. The resolver requires the verified `mcp` scope plus `userId` and `workspaceId` claims.
+- The MCP tool layer supports an injected workspace runtime or a request-context resolver. The resolver requires the verified `mcp` scope plus `userId` and `workspaceId` claims, then checks a `read` or `control` permission through an injected workspace authorizer for every tool call.
 - `WorkspaceRuntime`, `WorkspaceRuntimeRegistry`, and per-runtime operation queues now provide code-level browser/desktop state separation. Registry creation requires an injected runtime factory and explicit display assignment; no shared-display default is permitted.
 - Dashboard WebMCP registers read-only summaries only for a live authenticated dashboard session. External website WebMCP discovery is bounded and origin-checked; discovered metadata is untrusted and is not executable.
 
@@ -25,7 +25,7 @@ This document separates implemented controls from production requirements. It is
 
 - The remote MCP preview remains single-workspace. Its configured static bearer token does not carry a user identity and is not a multi-user credential issuer.
 - No production runtime factory currently provisions a separate Codespace, Xvfb process, and display for each authorized workspace. The registry is an isolation primitive, not a workspace orchestrator.
-- Project/team membership, owner/manager/editor/viewer roles, and per-workspace credential issuance/revocation are not complete.
+- The production database-backed project/team membership and owner/manager/editor/viewer role authorizer is not wired into the live MCP host. The resolver exposes read/control gates, but the current preview does not provide production role enforcement. Per-workspace credential issuance/revocation is also incomplete.
 - There is no authenticated dashboard live-desktop viewer or evidence timeline. The current noVNC path is a private development port, not a production viewer.
 - There is no GitHub App authorization-revocation webhook handler. Revoked GitHub grants may require a reconnect.
 - Expired OAuth transactions, sessions, and rate-limit buckets are cleaned opportunistically. Audit events have no scheduled retention cleanup or export controls.
