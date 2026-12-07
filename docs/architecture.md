@@ -58,6 +58,8 @@ Do not port the project to Rust or Python just to match a reference repository. 
 
 ## WebMCP boundaries
 
+Dashboard WebMCP tools are a browser-native surface for browser-integrated/in-page agents only. They are not automatically forwarded to a remote MCP client. FastMCP remains the authoritative server-side interface for remote clients; management operations must be exposed there separately through the same authorization policy used by the dashboard API.
+
 WebMCP is a page-level API that complements the FastMCP server. The dashboard uses native `document.modelContext` to register read-only account/workspace summaries only after the control plane confirms a live authenticated session. It unregisters those tools when the auth mode changes. The browser runtime exposes a discovery-only MCP tool for the active page; the discovered metadata is origin-checked, size-bounded, and treated as untrusted.
 
 No website-provided tool can call MouseClick management APIs. Site annotations are informational only and are never authorization decisions. External tool execution is intentionally blocked until a trusted dashboard confirmation path is implemented. If `document.modelContext` is unavailable, Playwright/DOM and desktop tools remain the fallback. No WebMCP polyfill, MCP-B bridge, or React dependency is added in this phase; the dashboard remains dependency-free.
