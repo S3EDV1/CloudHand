@@ -46,3 +46,7 @@ The dashboard calls the existing same-origin endpoints:
 The portable Node host now serves the dashboard at `/` and routes `/api/*` and `/auth/*` through the same origin automatically. Set `APP_BASE_URL` to that public HTTPS origin so OAuth callbacks, redirects, cookies, and same-origin mutation checks remain aligned. Do not expose GitHub credentials in browser JavaScript or static environment files.
 
 If the dashboard is hosted separately (for example, the static Vercel preview), route `/api/*` and `/auth/*` through a same-origin HTTPS reverse proxy to the portable Node control plane. The Vercel preview remains static and is not connected to a live backend; sample data is not live account data.
+
+## WebMCP
+
+When the browser provides the native `document.modelContext` API, the dashboard registers three read-only tools for the currently authenticated user: overview, linked GitHub accounts, and cloud workspaces. They are unregistered when the dashboard leaves live authenticated mode. Demo data is never exposed. The dashboard does not include a polyfill or a second MCP bridge; browsers without native WebMCP continue to use the normal dashboard UI.
