@@ -1,5 +1,5 @@
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
-import { withBrowserLock } from "./lock.js";
+import { withOperationLock } from "../shared/operation-lock.js";
 import { validateBrowserUrl } from "../security/url-policy.js";
 
 let browser: Browser | undefined;
@@ -43,7 +43,7 @@ async function getPage(): Promise<Page> {
 
 export async function openPage(input: string): Promise<string> {
   const url = validateBrowserUrl(input);
-  return withBrowserLock(async () => {
+  return withOperationLock(async () => {
     const currentPage = await getPage();
     await currentPage.goto(url.toString(), { waitUntil: "domcontentloaded", timeout: 30_000 });
     return currentPage.url();
@@ -51,7 +51,7 @@ export async function openPage(input: string): Promise<string> {
 }
 
 export async function clickElement(selector: string): Promise<string> {
-  return withBrowserLock(async () => {
+  return withOperationLock(async () => {
     const currentPage = await getPage();
     await currentPage.locator(selector).first().click();
     return `Clicked element matching selector: ${selector}`;
@@ -59,7 +59,7 @@ export async function clickElement(selector: string): Promise<string> {
 }
 
 export async function typeText(selector: string, text: string): Promise<string> {
-  return withBrowserLock(async () => {
+  return withOperationLock(async () => {
     const currentPage = await getPage();
     await currentPage.locator(selector).first().fill(text);
     return `Filled element matching selector: ${selector}`;
@@ -67,7 +67,7 @@ export async function typeText(selector: string, text: string): Promise<string> 
 }
 
 export async function pressKey(key: string): Promise<string> {
-  return withBrowserLock(async () => {
+  return withOperationLock(async () => {
     const currentPage = await getPage();
     await currentPage.keyboard.press(key);
     return `Pressed key: ${key}`;
@@ -75,21 +75,21 @@ export async function pressKey(key: string): Promise<string> {
 }
 
 export async function readPageState(): Promise<{ url: string; title: string }> {
-  return withBrowserLock(async () => {
+  return withOperationLock(async () => {
     const currentPage = await getPage();
     return { url: currentPage.url(), title: await currentPage.title() };
   });
 }
 
 export async function captureScreenshot(): Promise<Buffer> {
-  return withBrowserLock(async () => {
+  return withOperationLock(async () => {
     const currentPage = await getPage();
     return currentPage.screenshot({ type: "png", fullPage: false });
   });
 }
 
 export async function closeBrowser(): Promise<void> {
-  return withBrowserLock(async () => {
+  return withOperationLock(async () => {
     const activeBrowser = browser;
     browser = undefined;
     context = undefined;

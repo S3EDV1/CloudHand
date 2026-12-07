@@ -1,22 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { withBrowserLock } from "./lock.js";
+import { withOperationLock } from "./operation-lock.js";
 
-test("runs browser operations in queue order", async () => {
+test("runs operations in queue order", async () => {
   const events: string[] = [];
   let releaseFirst!: () => void;
   const firstGate = new Promise<void>((resolve) => {
     releaseFirst = resolve;
   });
 
-  const first = withBrowserLock(async () => {
+  const first = withOperationLock(async () => {
     events.push("first:start");
     await firstGate;
     events.push("first:end");
     return "first";
   });
 
-  const second = withBrowserLock(async () => {
+  const second = withOperationLock(async () => {
     events.push("second");
     return "second";
   });
@@ -31,12 +31,12 @@ test("runs browser operations in queue order", async () => {
 
 test("releases the lock after an operation fails", async () => {
   await assert.rejects(
-    withBrowserLock(async () => {
+    withOperationLock(async () => {
       throw new Error("expected failure");
     }),
     /expected failure/,
   );
 
-  const result = await withBrowserLock(async () => "recovered");
+  const result = await withOperationLock(async () => "recovered");
   assert.equal(result, "recovered");
 });

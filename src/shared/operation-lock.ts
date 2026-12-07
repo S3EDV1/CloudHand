@@ -1,6 +1,6 @@
 let operationQueue = Promise.resolve();
 
-export async function withBrowserLock<T>(
+export async function withOperationLock<T>(
   operation: () => Promise<T>,
 ): Promise<T> {
   const previousOperation = operationQueue;
