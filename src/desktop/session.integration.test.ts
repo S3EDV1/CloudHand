@@ -6,7 +6,7 @@ import { DesktopSession } from "./desktop-session.js";
 import { OperationQueue } from "../shared/operation-queue.js";
 
 const queue = new OperationQueue();
-const desktop = new DesktopSession(queue);
+const desktop = new DesktopSession(queue, { display: () => process.env.DISPLAY });
 after(async () => queue.close());
 
 const execFile = promisify(execFileCallback);
