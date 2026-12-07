@@ -3,7 +3,7 @@ import test from "node:test";
 import { FastMCP } from "@prefecthq/fastmcp-ts/server";
 import { createMouseClickServer } from "./server.js";
 
-test("MouseClick factory creates independent FastMCP server instances", () => {
+test("MouseClick factory creates distinct FastMCP server objects", () => {
   const first = createMouseClickServer();
   const second = createMouseClickServer();
 
