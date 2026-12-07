@@ -20,7 +20,7 @@ server.registerTool(
   "browser_open",
   {
     description: "Open an HTTP or HTTPS website in CloudHand's isolated cloud browser.",
-    inputSchema: { url: z.string().url() },
+    inputSchema: z.object({ url: z.string().url() }),
   },
   async ({ url }) => ({
     content: [{ type: "text", text: `Opened: ${await openPage(url)}` }],
@@ -31,7 +31,7 @@ server.registerTool(
   "browser_click",
   {
     description: "Click the first browser element matching a Playwright CSS or text selector.",
-    inputSchema: { selector: z.string().min(1).max(500) },
+    inputSchema: z.object({ selector: z.string().min(1).max(500) }),
   },
   async ({ selector }) => ({
     content: [{ type: "text", text: await clickElement(selector) }],
@@ -42,10 +42,10 @@ server.registerTool(
   "browser_type",
   {
     description: "Fill the first browser input matching a Playwright selector.",
-    inputSchema: {
+    inputSchema: z.object({
       selector: z.string().min(1).max(500),
       text: z.string().max(20_000),
-    },
+    }),
   },
   async ({ selector, text }) => ({
     content: [{ type: "text", text: await typeText(selector, text) }],
@@ -56,7 +56,7 @@ server.registerTool(
   "browser_press_key",
   {
     description: "Press a keyboard key in the active cloud browser page.",
-    inputSchema: { key: z.string().min(1).max(50) },
+    inputSchema: z.object({ key: z.string().min(1).max(50) }),
   },
   async ({ key }) => ({
     content: [{ type: "text", text: await pressKey(key) }],
@@ -67,7 +67,7 @@ server.registerTool(
   "browser_get_state",
   {
     description: "Return the active browser page URL and document title.",
-    inputSchema: {},
+    inputSchema: z.object({}),
   },
   async () => {
     const state = await readPageState();
