@@ -207,8 +207,11 @@ export async function createAuthenticatedMcpHandler(
       try {
         await server.close();
       } finally {
-        await runtime.close();
-        await options.closeRuntime?.();
+        try {
+          await runtime.close();
+        } finally {
+          await options.closeRuntime?.();
+        }
       }
     },
   };
