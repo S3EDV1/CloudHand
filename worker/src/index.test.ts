@@ -8,38 +8,24 @@ class FakeD1 {
   constructor(private readonly accountId: string, private readonly encryptedToken: string) {}
   prepare(query: string) {
     let values: unknown[] = [];
-    return {
-      bind: (...args: unknown[]) => { values = args; return thisStatement; },
+    const statement = {
+      bind: (...args: unknown[]) => { values = args; return statement; },
       first: async <T>() => {
-        if (query.includes("FROM sessions")) return { user_id: "tenant-a", expires_at: Math.floor(Date.now() / 1000) + 3600 } as T;
+        if (query.includes("FROM sessions")) {
+          return { user_id: "tenant-a", expires_at: Math.floor(Date.now() / 1000) + 3600 } as T;
+        }
         if (query.includes("FROM github_accounts")) {
           if (values[0] === this.accountId && values[1] === "tenant-a") {
             return { access_token_ciphertext: this.encryptedToken } as T;
           }
-          return null;
         }
         return null;
       },
       run: async () => ({ success: true, meta: { changes: 1 } }),
     };
-    const thisStatement = {
-      bind: (...args: unknown[]) => { values = args; return thisStatement; },
-      first: async <T>() => {
-        if (query.includes("FROM sessions")) return { user_id: "tenant-a", expires_at: Math.floor(Date.now() / 1000) + 3600 } as T;
-        if (query.includes("FROM github_accounts")) {
-          if (values[0] === this.accountId && values[1] === "tenant-a") {
-            return { access_token_ciphertext: this.encryptedToken } as T;
-          }
-          return null;
-        }
-        return null;
-      },
-      run: async () => ({ success: true, meta: { changes: 1 } }),
-    };
-    return thisStatement;
+    return statement;
   }
 }
-
 
 test("Worker PKCE uses a high-entropy verifier and S256 challenge", async () => {
   const pair = await createWorkerPkce();
