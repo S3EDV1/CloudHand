@@ -56,7 +56,7 @@ GitHub App permissions must distinguish Codespaces creation from lifecycle contr
 
 The dashboard can list a user's Codespaces and request start, stop, or explicit deletion through the selected linked GitHub account. Stop is the normal pause action: GitHub stops running processes and preserves saved workspace changes for a later start. Stop does not delete the Codespace. A stopped Codespace no longer consumes compute, but it continues to consume storage until it is deleted.
 
-New Codespaces use a 10-minute idle timeout by default, with user-selectable alternatives. GitHub's platform maximum lifetime is 12 hours per running session, regardless of activity; users may need to restart and reconnect after that limit.
+New Codespaces keep GitHub’s 30-minute default idle timeout until MouseClick verifies that remote desktop and MCP-driven activity resets the timer. The user can choose a shorter or longer timeout when creating a workspace. GitHub's platform maximum lifetime is 12 hours per running session, regardless of activity; users may need to restart and reconnect after that limit.
 
 MCP lifecycle tools (for example, `codespace_stop` and `codespace_start`) are not available yet. They must not be implemented as arbitrary GitHub calls or trust caller-supplied Codespace names. Before exposing them, the production MCP credential issuer and control-plane bridge must bind every request to a verified MouseClick user, linked GitHub account, and owned workspace; the bridge must enforce ownership, expiry, rate limits, and audit events. A stop request must never imply deletion. Starting a stopped environment must restore the same Codespace and saved workspace, subject to GitHub quota and billing availability.
 
