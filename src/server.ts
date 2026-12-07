@@ -1,4 +1,4 @@
-import { FastMCP, Image, ToolResult } from "@prefecthq/fastmcp-ts/server";
+import { FastMCP, Image, ToolResult, type TokenVerifier } from "@prefecthq/fastmcp-ts/server";
 import * as z from "zod";
 import {
   captureScreenshot,
@@ -20,10 +20,11 @@ import {
   typeDesktopText,
 } from "./desktop/session.js";
 
-export function createMouseClickServer(): FastMCP {
+export function createMouseClickServer(options: { auth?: TokenVerifier } = {}): FastMCP {
   const server = new FastMCP({
     name: "mouseclick",
     version: "0.1.0",
+    auth: options.auth,
     instructions: "Control only the isolated cloud workspace assigned to this MouseClick runtime. Never claim an action succeeded without checking its result.",
     http: { cors: false },
     dnsRebinding: {
