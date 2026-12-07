@@ -45,6 +45,23 @@ The browser is launched headless by default. Set `CLOUDHAND_HEADLESS=false` only
 
 The MCP server uses stdio. Connect it to an MCP host that can launch local stdio servers inside the same Codespace. A Codespace does not automatically make its MCP server available to ChatGPT.
 
+### Optional visible desktop preview
+
+The Dev Container includes an experimental XFCE + Xvfb + x11vnc + noVNC setup. It is not enabled automatically.
+
+1. Start the virtual desktop in a terminal:
+   ```bash
+   export CLOUDHAND_VNC_PASSWORD='use-a-long-random-password'
+   cloudhand-start-desktop
+   ```
+2. Open the forwarded **6080** port in the Codespaces Ports tab. Keep its visibility **Private** and enter the VNC password.
+3. In a second terminal, start CloudHand with a visible browser:
+   ```bash
+   CLOUDHAND_HEADLESS=false npm start
+   ```
+
+This preview lets you see the same Chromium display used by the browser tools. Desktop-wide MCP mouse/keyboard controls are still planned; the current MCP tools operate on the browser page.
+
 ## Development
 
 Requirements: Node.js 22 or newer.
