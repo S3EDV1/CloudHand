@@ -7,11 +7,12 @@ test("observation returns a real captured image and metadata without uploading w
   delete process.env.MOUSECLICK_ENABLE_CLOUD_VISION;
   const screenshot = Buffer.from("test-png");
   try {
-    const result = await observeDesktop(
-      undefined,
-      async () => screenshot,
-      async () => ({ width: 1365, height: 900 }),
-    );
+    const result = await observeDesktop({
+      captureDesktopScreenshotAndSize: async () => ({
+        screenshot,
+        size: { width: 1365, height: 900 },
+      }),
+    });
     assert.equal(result.screenshot, screenshot);
     assert.equal(result.size.width, 1365);
     assert.equal(result.size.height, 900);
