@@ -154,7 +154,7 @@ test("expired GitHub user access tokens are rotated before calling the GitHub AP
   globalThis.fetch = async (input, init) => {
     const url = String(input);
     calls.push({ url, authorization: new Headers(init?.headers).get("Authorization"), body: typeof init?.body === "string" ? init.body : null });
-    if (url === "https://github.com/login/oauth/access_token") {
+    if (new URL(url).origin + new URL(url).pathname === "https://github.com/login/oauth/access_token") {
       return new Response(JSON.stringify({
         access_token: "rotated-access",
         refresh_token: "rotated-refresh",
