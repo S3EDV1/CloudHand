@@ -37,7 +37,7 @@ Until these exist and are tested together, the HTTP preview must remain private 
 
 `createMouseClickServer` receives either one explicit local runtime or a runtime resolver. Every browser/desktop tool calls that resolver from the current FastMCP request context; no tool accepts a user/workspace ID as an authorization input.
 
-The private HTTP preview can be configured with trusted token claims for one local runtime. This is not a multi-user token issuer. A future host must supply a real verifier, a database-backed membership authorizer, and a registry whose runtime factory provisions isolated Codespaces/displays.
+The private HTTP preview can be configured with trusted token claims for one local runtime. This is not a production per-user token issuer. A future host must supply a real verifier, server-side workspace ownership checks, and a registry whose runtime factory provisions isolated Codespaces/displays.
 
 ## Verification required before accepting this phase
 
