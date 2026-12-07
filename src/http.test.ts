@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { request as httpRequest } from "node:http";
 import { FastMCP, type TokenVerifier } from "@prefecthq/fastmcp-ts/server";
+import { WorkspaceRuntime } from "./runtime/workspace-runtime.js";
 import * as z from "zod";
 import test from "node:test";
 import { createAuthenticatedMcpHandler, createNodeMcpHttpServer } from "./http.js";
@@ -58,6 +59,44 @@ function discoveryRequest(headers: Record<string, string> = {}, body?: string): 
     }),
   });
 }
+
+test("runtime resolver requires trusted user and workspace claims", async () => {
+  await assert.rejects(
+    createAuthenticatedMcpHandler({
+      ...options,
+      runtimeResolver: () => { throw new Error("not called"); },
+      closeRuntime: async () => undefined,
+    }),
+    /trusted tokenClaims with userId and workspaceId/i,
+  );
+});
+
+test("HTTP token verifier carries configured trusted identity claims", async () => {
+  const runtime = new WorkspaceRuntime({ userId: "user-1", workspaceId: "workspace-1" });
+  let verified: ReturnType<TokenVerifier["verify"]> | undefined;
+  let registryClosed = false;
+  const handler = await createAuthenticatedMcpHandler({
+    ...options,
+    tokenClaims: { userId: "user-1", workspaceId: "workspace-1" },
+    runtime,
+    runtimeResolver: () => runtime,
+    closeRuntime: async () => { registryClosed = true; },
+    serverFactory: (verifier) => {
+      verified = verifier.verify(TOKEN);
+      return createTestServer(verifier);
+    },
+  });
+
+  try {
+    assert.ok(verified);
+    const token = await verified;
+    assert.deepEqual(token.claims, { userId: "user-1", workspaceId: "workspace-1" });
+  } finally {
+    await handler.close();
+  }
+  assert.equal(runtime.isClosed, true);
+  assert.equal(registryClosed, true);
+});
 
 test("FastMCP remote endpoint rejects requests without a bearer token", async () => {
   const handler = await createAuthenticatedMcpHandler({ ...options, serverFactory: createTestServer });
