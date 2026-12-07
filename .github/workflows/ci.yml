@@ -29,6 +29,24 @@ jobs:
         run: npm run typecheck
       - name: Type check Cloudflare Worker
         run: npx tsc --noEmit -p worker/tsconfig.json
+      - name: Validate D1 migration schema and foreign keys
+        run: |
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          db = sqlite3.connect(':memory:')
+          db.execute('PRAGMA foreign_keys = ON')
+          db.executescript(Path('worker/migrations/0001_auth.sql').read_text())
+          tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+          assert {'users', 'github_accounts', 'oauth_transactions', 'sessions'} <= tables
+          try:
+              db.execute("INSERT INTO github_accounts (id, user_id, github_user_id, login, access_token_ciphertext, created_at, updated_at) VALUES ('x', 'missing-user', 1, 'test', 'ciphertext', 'now', 'now')")
+          except sqlite3.IntegrityError:
+              pass
+          else:
+              raise AssertionError('D1 schema did not enforce the user foreign key')
+          print('D1 schema and foreign-key constraints are valid')
+          PY
       - name: Run unit and desktop integration tests
         run: xvfb-run -a npm test
       - name: Run Worker security primitive tests
