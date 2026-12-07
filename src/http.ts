@@ -4,7 +4,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { FastMCP, type TokenVerifier } from "@prefecthq/fastmcp-ts/server";
+import { FastMCP, type McpContext, type TokenVerifier } from "@prefecthq/fastmcp-ts/server";
 import { createMouseClickServer } from "./server.js";
 import { WorkspaceRuntime } from "./runtime/workspace-runtime.js";
 
@@ -30,7 +30,9 @@ export interface AuthenticatedMcpHandlerOptions {
   maxRequestsPerMinute?: number;
   now?: () => number;
   runtime?: WorkspaceRuntime;
-  serverFactory?: (verifier: TokenVerifier, runtime: WorkspaceRuntime) => FastMCP;
+  runtimeResolver?: (context: McpContext) => WorkspaceRuntime | Promise<WorkspaceRuntime>;
+  closeRuntime?: () => Promise<void>;
+  serverFactory?: (verifier: TokenVerifier, runtime: WorkspaceRuntime, runtimeResolver?: (context: McpContext) => WorkspaceRuntime | Promise<WorkspaceRuntime>) => FastMCP;
 }
 
 export interface AuthenticatedMcpHandler {
@@ -126,11 +128,18 @@ export async function createAuthenticatedMcpHandler(
       };
     },
   };
+  if (options.runtimeResolver && !options.closeRuntime) {
+    throw new Error("A runtimeResolver requires a closeRuntime callback.");
+  }
   const runtime = options.runtime ?? new WorkspaceRuntime({
     userId: "local-preview",
     workspaceId: "single-workspace-preview",
   });
-  const server = options.serverFactory?.(verifier, runtime) ?? createMouseClickServer({ auth: verifier, runtime });
+  const server = options.serverFactory?.(verifier, runtime, options.runtimeResolver) ?? createMouseClickServer({
+    auth: verifier,
+    runtime,
+    ...(options.runtimeResolver ? { resolveRuntime: options.runtimeResolver } : {}),
+  });
   let windowStart = Math.floor(now() / 60_000);
   let requestCount = 0;
 
@@ -198,7 +207,8 @@ export async function createAuthenticatedMcpHandler(
       try {
         await server.close();
       } finally {
-        await runtime.close();
+        if (options.closeRuntime) await options.closeRuntime();
+        else await runtime.close();
       }
     },
   };
