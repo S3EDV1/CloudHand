@@ -25,6 +25,9 @@ test("authenticated runtime resolver rejects missing or incomplete verified clai
   );
   assert.throws(() => resolveRuntime(context({ workspaceId: "workspace-1" })), /userId claim/i);
   assert.throws(() => resolveRuntime(context({ userId: "user-1" })), /workspaceId claim/i);
+  const noScope = context({ userId: "user-1", workspaceId: "workspace-1" });
+  (noScope.auth as NonNullable<McpContext["auth"]>).scopes = [];
+  assert.throws(() => resolveRuntime(noScope), /mcp scope/i);
   assert.equal(registry.activeCount, 0);
 });
 
