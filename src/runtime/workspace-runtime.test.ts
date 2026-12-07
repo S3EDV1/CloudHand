@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  WorkspaceRuntime,
+  WorkspaceRuntimeRegistry,
+  type WorkspaceRuntimeIdentity,
+} from "./workspace-runtime.js";
+
+test("workspace runtimes keep identity and mutable state separate", async () => {
+  const first = new WorkspaceRuntime({ userId: "user-a", workspaceId: "workspace-1" });
+  const second = new WorkspaceRuntime({ userId: "user-b", workspaceId: "workspace-1" });
+  const third = new WorkspaceRuntime({ userId: "user-a", workspaceId: "workspace-2" });
+
+  assert.notEqual(first.queue, second.queue);
+  assert.notEqual(first.queue, third.queue);
+  assert.notEqual(first.browser, second.browser);
+  assert.notEqual(first.desktop, second.desktop);
+  assert.deepEqual(first.identity, { userId: "user-a", workspaceId: "workspace-1" });
+  assert.deepEqual(second.identity, { userId: "user-b", workspaceId: "workspace-1" });
+
+  await first.close();
+  assert.equal(first.isClosed, true);
+  assert.equal(second.isClosed, false);
+  assert.equal(third.isClosed, false);
+  await Promise.all([second.close(), third.close()]);
+});
+
+test("registry reuses only the exact user/workspace pair", async () => {
+  const registry = new WorkspaceRuntimeRegistry();
+  const first = registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-1" });
+  const same = registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-1" });
+  const otherUser = registry.getOrCreate({ userId: "user-b", workspaceId: "workspace-1" });
+
+  assert.equal(first, same);
+  assert.notEqual(first, otherUser);
+  assert.equal(registry.activeCount, 2);
+
+  await registry.closeAll();
+  assert.equal(registry.activeCount, 0);
+});
+
+test("registry fails closed at its active runtime limit", async () => {
+  const registry = new WorkspaceRuntimeRegistry({ maxActiveRuntimes: 1 });
+  registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-1" });
+  assert.throws(
+    () => registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-2" }),
+    /maximum active workspace runtimes/i,
+  );
+  await registry.closeAll();
+});
+
+test("closing a user removes only that user's workspaces", async () => {
+  const registry = new WorkspaceRuntimeRegistry();
+  const first = registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-1" });
+  const second = registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-2" });
+  const other = registry.getOrCreate({ userId: "user-b", workspaceId: "workspace-1" });
+
+  assert.equal(await registry.closeUser("user-a"), 2);
+  assert.equal(first.isClosed, true);
+  assert.equal(second.isClosed, true);
+  assert.equal(other.isClosed, false);
+  assert.equal(registry.get({ userId: "user-b", workspaceId: "workspace-1" }), other);
+  await registry.closeAll();
+});
+
+test("runtime rejects blank identities and registry rejects mismatched factory identity", async () => {
+  assert.throws(() => new WorkspaceRuntime({ userId: " ", workspaceId: "workspace" }), /userId/i);
+  assert.throws(() => new WorkspaceRuntime({ userId: "user", workspaceId: " " }), /workspaceId/i);
+
+  const registry = new WorkspaceRuntimeRegistry({
+    createRuntime: (_identity: WorkspaceRuntimeIdentity) =>
+      new WorkspaceRuntime({ userId: "different-user", workspaceId: "workspace-1" }),
+  });
+  assert.throws(
+    () => registry.getOrCreate({ userId: "user-a", workspaceId: "workspace-1" }),
+    /mismatched identity/i,
+  );
+  await registry.closeAll();
+});
